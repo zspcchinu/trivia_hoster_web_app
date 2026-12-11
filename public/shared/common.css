@@ -13,6 +13,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Elements toggled with the hidden attribute must stay hidden even if a class sets display. */
+[hidden] { display: none !important; }
+
 mark {
   background: var(--accent);
   color: var(--accent-ink);

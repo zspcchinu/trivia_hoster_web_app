@@ -26,10 +26,13 @@ test('HTTP routes', async (t) => {
       const res = await fetch(srv.url + p);
       assert.strictEqual(res.status, 200, p);
     }
-    // every script/stylesheet referenced by the display page exists
-    const html = await (await fetch(srv.url + '/display')).text();
-    for (const [, ref] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
-      assert.strictEqual((await fetch(srv.url + ref)).status, 200, ref);
+    // every local script/stylesheet referenced by the pages exists
+    for (const pg of ['/display', '/control']) {
+      const html = await (await fetch(srv.url + pg)).text();
+      for (const [, ref] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
+        if (ref === '/display') continue; // the control page's link to the display page
+        assert.strictEqual((await fetch(srv.url + ref)).status, 200, `${pg} -> ${ref}`);
+      }
     }
   });
 

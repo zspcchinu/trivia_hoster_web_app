@@ -2,9 +2,130 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Trivia Control</title>
+  <link rel="stylesheet" href="/shared/common.css">
+  <link rel="stylesheet" href="/control/control.css">
 </head>
 <body>
-  <p>Control page (placeholder)</p>
+  <header class="topbar">
+    <div class="brand">Trivia Control</div>
+    <div id="conn" class="pill pill-bad">Connecting…</div>
+    <div id="displays" class="pill">No display</div>
+    <div class="spacer"></div>
+    <a class="toplink" href="/display" target="_blank" rel="noopener">Open display ↗</a>
+    <button id="reload" class="btn btn-small" type="button" title="Re-read questions.json and re-check media files">Reload questions</button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="layout">
+    <!-- Question list -->
+    <aside class="col list-col">
+      <div class="col-head">
+        <h2>Questions <span id="count" class="muted"></span></h2>
+      </div>
+      <ol id="list" class="qlist"></ol>
+      <div class="list-nav">
+        <button id="prev-q" class="btn" type="button">↑ Previous</button>
+        <button id="next-q" class="btn" type="button">Next ↓</button>
+      </div>
+    </aside>
+
+    <!-- Live controls -->
+    <main class="col main-col">
+      <div id="confirm" class="confirm" hidden></div>
+
+      <section class="card current">
+        <div id="cur-meta" class="cur-meta"></div>
+        <div id="cur-prompt" class="cur-prompt muted">Select a question from the list.</div>
+      </section>
+
+      <section class="card">
+        <h3>Display stage</h3>
+        <div class="stages" role="group" aria-label="Stage">
+          <button class="btn stage" data-stage="standby" type="button"><span class="key">Esc</span>Standby</button>
+          <button class="btn stage" data-stage="question" type="button">Show question</button>
+          <button class="btn stage" data-stage="answer" type="button">Reveal answer</button>
+          <button class="btn stage" data-stage="full" type="button" title="Video questions only">Full clip</button>
+        </div>
+        <div class="row">
+          <button id="highlights" class="btn toggle" type="button" aria-pressed="false"><span class="key">H</span>Highlights: <b>off</b></button>
+          <span id="hl-note" class="muted small"></span>
+        </div>
+      </section>
+
+      <section id="image-card" class="card" hidden>
+        <h3>Image</h3>
+        <div class="image-row">
+          <button id="thumb-btn" class="thumb-btn" type="button" title="Show this image full size on the display">
+            <img id="thumb" alt="Image thumbnail">
+            <span class="thumb-hint">Click to show on TV</span>
+          </button>
+          <div class="image-actions">
+            <div id="image-status" class="status-line"></div>
+            <button id="show-image" class="btn" type="button"><span class="key">I</span>Show full image</button>
+            <button id="hide-image" class="btn" type="button"><span class="key">I</span>Hide image</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="video-card" class="card" hidden>
+        <h3>Video</h3>
+        <div class="video-buttons">
+          <button id="replay" class="btn" type="button"><span class="key">R</span>Replay question clip</button>
+          <button id="playpause" class="btn" type="button"><span class="key">P</span><span class="label">Play</span></button>
+          <button id="playfull" class="btn btn-accent" type="button"><span class="key">F</span>Play full clip</button>
+        </div>
+        <div class="progress"><div id="progress-bar" class="progress-bar"></div><div id="progress-clip" class="progress-clip"></div></div>
+        <div id="video-status" class="status-line"></div>
+        <div id="video-clips" class="muted small"></div>
+      </section>
+    </main>
+
+    <!-- Private info + live preview -->
+    <aside class="col side-col">
+      <section class="card private">
+        <h3>Answer <span class="muted small">(only you see this)</span></h3>
+        <div id="answer" class="answer-text">—</div>
+        <h3>Host notes</h3>
+        <div id="notes" class="notes muted">—</div>
+        <div id="warnings" class="warnings" hidden></div>
+      </section>
+
+      <section class="card">
+        <h3>On the TV now</h3>
+        <div id="preview" class="preview">
+          <div id="pv-standby" class="pv-standby">STANDBY</div>
+          <div id="pv-content" class="pv-content">
+            <div id="pv-prompt" class="pv-prompt"></div>
+            <div id="pv-video" class="pv-video" hidden></div>
+            <div id="pv-answer" class="pv-answer"></div>
+          </div>
+          <img id="pv-image" class="pv-image" alt="" hidden>
+        </div>
+        <div id="pv-status" class="status-line small"></div>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="shortcuts">
+    <span><kbd>Space</kbd>/<kbd>→</kbd> next stage</span>
+    <span><kbd>←</kbd> previous stage</span>
+    <span><kbd>↑</kbd><kbd>↓</kbd> previous/next question</span>
+    <span><kbd>Esc</kbd> standby</span>
+    <span><kbd>H</kbd> highlights</span>
+    <span><kbd>I</kbd> image</span>
+    <span><kbd>R</kbd> replay clip</span>
+    <span><kbd>P</kbd> play/pause</span>
+    <span><kbd>F</kbd> full clip</span>
+  </footer>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/socket-client.js"></script>
+  <script src="/shared/highlight.js"></script>
+  <script src="/control/control.js"></script>
 </body>
 </html>

@@ -15,7 +15,8 @@ const ROOT = path.resolve(__dirname, '..');
 function defaultConfig(env = process.env) {
   return {
     port: parsePort(env.PORT, 3000),
-    host: env.HOST || undefined,
+    // Not plain HOST: some Linux shells export HOST as the machine name.
+    host: env.TRIVIA_HOST || undefined,
     dataDir: env.TRIVIA_DATA_DIR || path.join(ROOT, 'data'),
     mediaDir: env.TRIVIA_MEDIA_DIR || path.join(ROOT, 'media'),
     stateFile: env.TRIVIA_STATE_FILE || path.join(ROOT, 'state', 'state.json'),

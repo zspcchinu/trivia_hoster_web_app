@@ -1,0 +1,262 @@
+# Trivia Host
+
+Run a trivia night from your laptop. One small server serves two pages:
+
+| Page | Where it goes | What it does |
+|---|---|---|
+| **`/display`** | Fullscreen on the TV or second monitor | Shows whatever the host chooses. It has no controls. |
+| **`/control`** | The host's laptop screen | Choose questions, reveal answers, show images and play video clips. |
+
+Everything runs locally. No internet connection or account is needed during the game.
+
+---
+
+## 1. Setup
+
+You need **Node.js LTS** (version 20 or newer). Git is optional; you only need it to clone the repository.
+
+### Windows
+
+1. Install Node.js LTS from <https://nodejs.org>, or from PowerShell:
+   ```powershell
+   winget install -e --id OpenJS.NodeJS.LTS
+   ```
+2. **Open a new terminal** (or restart VS Code) so `node` and `npm` are found. Then check:
+   ```powershell
+   node --version
+   ```
+3. In the project folder, run:
+   ```powershell
+   npm install
+   ```
+
+### Linux
+
+1. Install Node.js LTS with your package manager, [NodeSource](https://github.com/nodesource/distributions), or
+   [nvm](https://github.com/nvm-sh/nvm):
+   ```bash
+   nvm install --lts
+   node --version
+   ```
+2. In the project folder, run:
+   ```bash
+   npm install
+   ```
+
+`npm install` also downloads a prebuilt `sharp` (used to make image thumbnails) for your platform. No compiler is needed.
+
+## 2. Run
+
+```bash
+npm start
+```
+
+The terminal prints the two addresses:
+
+```
+Trivia server listening on http://localhost:3000
+  TV / display : http://localhost:3000/display
+  Host control : http://localhost:3000/control
+```
+
+- Open **<http://localhost:3000/control>** on the laptop screen.
+- Open **<http://localhost:3000/display>** on the TV. Press **F11** for fullscreen, or use kiosk mode (below).
+- Click **"Click to start"** on the display once. Browsers block video sound until someone clicks the page, and this click unlocks it.
+
+Stop the server with **Ctrl+C**. The game position is saved, so the next `npm start` continues where you left off.
+
+### Use a different port
+
+The default port is 3000. Both pages always share the same port.
+
+```powershell
+# Windows PowerShell
+$env:PORT=4000; npm start
+```
+```bash
+# Linux
+PORT=4000 npm start
+```
+
+### The TV is a different computer
+
+The server accepts connections from your network, so another device can open
+`http://<laptop-ip>:3000/display`. To find the laptop's IP, run `ipconfig` on Windows or `ip addr` on Linux.
+You may need to allow Node.js through the firewall.
+
+There is **no password**: anyone on the same network who knows the address can open `/control`. To accept
+connections from this laptop only, start the server with `TRIVIA_HOST=127.0.0.1` (in PowerShell:
+`$env:TRIVIA_HOST="127.0.0.1"`).
+
+## 3. TV browser in kiosk mode (recommended)
+
+Kiosk mode opens the display fullscreen with no browser bars. Adding the autoplay flag means **sound works without
+clicking** "Click to start", and the page skips that overlay on its own.
+
+Using a separate `--user-data-dir` makes the flags apply even if that browser is already open.
+
+**Windows: Chrome**
+```powershell
+& "C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk --autoplay-policy=no-user-gesture-required --user-data-dir="$env:TEMP\trivia-tv" http://localhost:3000/display
+```
+
+**Windows: Edge**
+```powershell
+& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --kiosk http://localhost:3000/display --edge-kiosk-type=fullscreen --autoplay-policy=no-user-gesture-required --user-data-dir="$env:TEMP\trivia-tv"
+```
+
+**Linux: Chrome or Chromium**
+```bash
+google-chrome --kiosk --autoplay-policy=no-user-gesture-required --user-data-dir=/tmp/trivia-tv http://localhost:3000/display
+# or: chromium --kiosk ... (same flags)
+```
+
+**Firefox (any OS):** in `about:config`, set `media.autoplay.default` to `0`, then run `firefox --kiosk http://localhost:3000/display`.
+
+**TV as a second monitor on the same laptop:** kiosk windows open on the main screen. Add
+`--window-position=1920,0` (the width of your laptop screen) to open the window on the TV instead.
+Press **Alt+F4** to close a kiosk window.
+
+Optional display URL settings: `?nooverlay` hides the "Click to start" overlay, and `?nofullscreen` stops the click
+from also switching to fullscreen.
+
+## 4. Running the game from /control
+
+| Area | What it does |
+|---|---|
+| **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. |
+| **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. **Full clip**: video questions only, available after the answer is revealed. |
+| **Highlights** | Turns on yellow highlighting of the question's highlight phrases on the TV. |
+| **Image** | Click the thumbnail to show the image full size on the TV. **Hide image** returns to the question. |
+| **Video** | **Replay question clip**, **Play/Pause**, **Play full clip**. The status line and progress bar show what the TV is actually playing. |
+| **Right column** | The answer and your host notes (only you see these), problems with the current question, and a small preview of what's on the TV right now. |
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Space` or `→` | Next stage: question, then answer, then full clip for videos |
+| `←` | Previous stage |
+| `↓` / `↑` | Next / previous question (press again to confirm while a question is showing) |
+| `Esc` | Standby (also cancels a pending question switch) |
+| `H` | Highlights on/off |
+| `I` | Show/hide the full image |
+| `R` | Replay the question clip |
+| `P` | Play / pause the video |
+| `F` | Play the full clip |
+
+If the TV browser is refreshed or loses its connection, it reconnects on its own and shows exactly what it should.
+
+## 5. Writing questions
+
+Questions live in **`data/questions.json`**. The server reloads the file **automatically when you save it**. Use
+**Reload questions** on `/control` after copying new media files.
+
+```json
+{
+  "version": 1,
+  "questions": [
+    {
+      "id": "capital-australia",
+      "type": "text",
+      "category": "Geography",
+      "points": 1,
+      "prompt": "What is the capital city of Australia?",
+      "answer": "Canberra",
+      "hostNotes": "Common wrong answers: Sydney, Melbourne.",
+      "highlights": ["capital city", "Canberra"]
+    },
+    {
+      "id": "ringed-planet",
+      "type": "image",
+      "prompt": "Which planet is this?",
+      "answer": "Saturn",
+      "imageFile": "round1/saturn.jpg"
+    },
+    {
+      "id": "movie-scene",
+      "type": "video",
+      "prompt": "What happens next?",
+      "answer": "The car jumps the bridge",
+      "videoFile": "round2/scene.mp4",
+      "questionClip": { "start": 12.5, "end": "0:18.25" },
+      "revealClip":   { "start": 12.5, "end": "0:31" }
+    }
+  ]
+}
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| `id` | yes | Unique text. Keep it stable, because saved game state refers to it. |
+| `type` | yes | `"text"`, `"image"` or `"video"`. |
+| `prompt`, `answer` | yes | Plain text. Line breaks (`\n`) are kept. |
+| `category`, `points`, `hostNotes` | no | `hostNotes` appear only on `/control`. |
+| `highlights` | no | Phrases inside the prompt or answer that the host can highlight. Matching ignores letter case. |
+| `imageFile` | image | Path **relative to `media/`**. |
+| `videoFile` | video | Path **relative to `media/`**. |
+| `questionClip` | video | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
+| `revealClip` | no | The part played by "Play full clip". **If you leave it out, the whole video plays from 0 to the end.** |
+
+Clip times can be seconds (`12.5`) or `"m:ss"` / `"h:mm:ss"` text (`"1:23.5"`), whichever is easier to copy from a
+video player.
+
+### Media files
+
+- Put images and videos in **`media/`**. Subfolders are fine.
+- Write paths with **forward slashes** and **relative to `media/`**, e.g. `round1/saturn.jpg`. Never use `C:\...`.
+- **Letter case matters on Linux.** `Saturn.JPG` and `saturn.jpg` are different files there. If the case doesn't match,
+  `/control` shows a warning, even on Windows, so a question set made on Windows also works on Linux.
+- Images: JPG, PNG, WebP, GIF or SVG. Thumbnails are generated automatically into `.cache/`.
+- Videos: **MP4 (H.264 video + AAC audio)** plays in every browser. WebM also works in Chrome, Edge and Firefox.
+- Your media files are **not** committed to git (see `.gitignore`). Only the small sample images are.
+
+Missing files, wrong case, bad clip times and similar problems never crash the game. They show as ⚠ warnings on
+`/control`.
+
+The sample questions include two video questions. `media/samples/sample-video.mp4` is not included: put any short MP4
+there to try that question. The other video file is missing on purpose, to show the warning.
+
+## 6. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `npm` / `node` is not recognized (Windows) | Open a new terminal or restart VS Code after installing Node. |
+| `Port 3000 is already in use` | Another program uses the port, or the server is already running. Use `PORT=4000`. |
+| Video plays with no sound | Click the display page once, or use kiosk mode with `--autoplay-policy=no-user-gesture-required`. `/control` shows "Playing muted" when this happens. |
+| "Video format not supported or file missing" | Convert the video to H.264/AAC MP4, and check the path and letter case. |
+| A question shows ⚠ | Open it in `/control`; the right column lists exactly what is wrong. |
+| Start a game from the beginning | Stop the server and delete `state/state.json`. |
+
+## 7. For developers
+
+```
+server/
+  index.js       createServer(): Express + Socket.IO, routes, config (PORT, TRIVIA_HOST, TRIVIA_* dirs)
+  questions.js   load/validate/watch questions.json; media path + case checks; save() for a future editor
+  state.js       pure state machine (applyCommand/applyPlayback) + persistence to state/state.json
+  sockets.js     Socket.IO protocol: full snapshot on every (re)connect, 'cmd' from control, 'playback' from display
+  media.js       /media (range requests) and /thumbs (sharp, cached in .cache/thumbs)
+public/
+  display/       TV page (display.js renders state, video.js plays clips)
+  control/       host page
+  shared/        socket client, highlight + clip helpers (also used by the Node tests)
+data/questions.json   question set
+media/                your images and videos
+test/                 node:test suites
+```
+
+```bash
+npm test
+```
+
+The tests use Node's built-in test runner and run against temporary copies of the data, so they never touch your
+real files. GitHub Actions runs them on Windows and Linux on every push.
+
+Folder overrides for running several setups side by side: `TRIVIA_DATA_DIR`, `TRIVIA_MEDIA_DIR`,
+`TRIVIA_STATE_FILE`, `TRIVIA_CACHE_DIR`.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free for noncommercial use, with credit. Third-party packages keep their
+own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

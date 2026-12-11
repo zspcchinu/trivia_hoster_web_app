@@ -102,7 +102,10 @@ function mountMedia(app, { mediaDir, thumbnailer }) {
     try {
       const file = await thumbnailer.thumbnail(n.rel);
       res.set('Cache-Control', 'no-cache');
-      res.type('image/webp').sendFile(file);
+      // Send relative to cacheDir: sendFile refuses absolute paths that contain a dot
+      // folder (the default cache lives in .cache/), but with `root` only the file
+      // name itself is checked.
+      res.type('image/webp').sendFile(path.basename(file), { root: path.dirname(file) });
     } catch (err) {
       if (err.status === 404) return res.status(404).type('text').send('Image not found');
       res.status(422).type('text').send('Could not create thumbnail: ' + err.message);

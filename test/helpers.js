@@ -60,7 +60,8 @@ function makeFixture({ questions = sampleQuestions(), files } = {}) {
     dataDir,
     mediaDir,
     stateFile: path.join(root, 'state', 'state.json'),
-    cacheDir: path.join(root, 'cache'),
+    // Same shape as the real default (.cache/thumbs): a dot folder in the path must work.
+    cacheDir: path.join(root, '.cache', 'thumbs'),
     cleanup() {
       // Windows can briefly hold files open after a close; retry instead of failing.
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });

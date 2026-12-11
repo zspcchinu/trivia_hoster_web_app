@@ -1,0 +1,180 @@
+/* TV display: high contrast, scales from 1080p to 4K by using viewport units only. */
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+body.hide-cursor, body.hide-cursor * { cursor: none !important; }
+
+.layer {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+.layer.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 180ms ease, visibility 0s;
+}
+
+/* ---------- Question screen ---------- */
+.screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 3vh;
+  padding: 5vh 6vw;
+}
+
+.meta {
+  min-height: 1.2em;
+  font-size: 2.6vmin;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.main {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3vh;
+}
+
+.prompt {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.fit {
+  max-width: 100%;
+  max-height: 100%;
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.28;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.prompt .fit { font-size: 7vmin; }
+
+.answer {
+  height: 22vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-top: 0.4vmin solid transparent;
+  opacity: 0;
+  transform: translateY(1.5vh);
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.answer .fit { color: var(--accent); font-size: 8vmin; font-weight: 800; }
+body.revealed .answer {
+  opacity: 1;
+  transform: none;
+  border-top-color: #222;
+}
+
+/* Video questions: prompt is a caption above the video */
+body[data-type="video"] .prompt { flex: 0 0 16vh; }
+body[data-type="video"] .prompt .fit { font-size: 4.5vmin; }
+body[data-type="video"] .answer { height: 14vh; }
+body[data-type="video"] .answer .fit { font-size: 6vmin; }
+/* Full clip: give the video almost all the space */
+body[data-stage="full"] .prompt { display: none; }
+
+.video-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.video-wrap[hidden] { display: none; }
+.video-wrap video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* ---------- Full-size image ---------- */
+.image-layer { background: #000; }
+.image-layer img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* ---------- Standby ---------- */
+.standby {
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.standby-logo {
+  font-size: 9vmin;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: #2a2a2a;
+  padding-left: 0.3em; /* balance letter-spacing */
+  user-select: none;
+}
+
+/* ---------- Unlock overlay ---------- */
+.unlock {
+  z-index: 10;
+  border: 0;
+  margin: 0;
+  width: 100%;
+  background: rgba(0, 0, 0, 0.92);
+  color: var(--fg);
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2vh;
+  cursor: pointer;
+}
+.unlock-title {
+  font-size: 7vmin;
+  font-weight: 800;
+  padding: 2vh 5vw;
+  border: 0.5vmin solid var(--accent);
+  border-radius: 2vmin;
+  color: var(--accent);
+}
+.unlock-sub { font-size: 2.4vmin; color: var(--muted); }
+
+/* ---------- Connection indicator (only while disconnected) ---------- */
+.conn {
+  position: fixed;
+  right: 1.5vw;
+  bottom: 1.5vh;
+  z-index: 20;
+  padding: 0.6vmin 1.2vmin;
+  border-radius: 1vmin;
+  font-size: 1.6vmin;
+  background: rgba(255, 90, 90, 0.85);
+  color: #fff;
+}
+.conn[hidden] { display: none; }

@@ -2,9 +2,45 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Trivia Display</title>
+  <link rel="stylesheet" href="/shared/common.css">
+  <link rel="stylesheet" href="/display/display.css">
 </head>
-<body>
-  <p>Display page (placeholder)</p>
+<body data-stage="standby">
+  <!-- Question screen: meta line, prompt (+ video), answer -->
+  <main id="screen" class="screen" aria-live="polite">
+    <div id="meta" class="meta"></div>
+    <div id="main" class="main">
+      <div id="prompt" class="prompt"><div class="fit"></div></div>
+      <div id="video-wrap" class="video-wrap" hidden>
+        <video id="video" preload="auto" playsinline></video>
+      </div>
+    </div>
+    <div id="answer" class="answer"><div class="fit"></div></div>
+  </main>
+
+  <!-- Full-size image, shown only when the host chooses -->
+  <div id="image-layer" class="layer image-layer">
+    <img id="image" alt="" decoding="async">
+  </div>
+
+  <!-- Standby: covers everything else -->
+  <div id="standby" class="layer standby">
+    <div class="standby-logo">TRIVIA</div>
+  </div>
+
+  <!-- One-time unlock so videos can play with sound -->
+  <button id="unlock" class="layer unlock" type="button">
+    <span class="unlock-title">Click to start</span>
+    <span class="unlock-sub">Enables sound and full screen on this display</span>
+  </button>
+
+  <div id="conn" class="conn" hidden>Reconnecting…</div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/socket-client.js"></script>
+  <script src="/shared/highlight.js"></script>
+  <script src="/display/display.js"></script>
 </body>
 </html>

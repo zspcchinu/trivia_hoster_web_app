@@ -1,0 +1,23 @@
+/* Shared design tokens for /display and /control. */
+:root {
+  --bg: #000;
+  --fg: #f5f5f2;
+  --muted: #9aa3ad;
+  --accent: #ffd54a;       /* answer + highlight colour */
+  --accent-ink: #111;
+  --ok: #3ccf7a;
+  --warn: #ffb020;
+  --danger: #ff5a5a;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+mark {
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 0 0.12em;
+  border-radius: 0.12em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}

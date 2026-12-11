@@ -20,6 +20,19 @@ test('HTTP routes', async (t) => {
     }
   });
 
+  await t.test('page assets and the socket.io client are served', async () => {
+    for (const p of ['/socket.io/socket.io.js', '/shared/common.css', '/shared/socket-client.js',
+      '/shared/highlight.js', '/display/display.js', '/display/display.css']) {
+      const res = await fetch(srv.url + p);
+      assert.strictEqual(res.status, 200, p);
+    }
+    // every script/stylesheet referenced by the display page exists
+    const html = await (await fetch(srv.url + '/display')).text();
+    for (const [, ref] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
+      assert.strictEqual((await fetch(srv.url + ref)).status, 200, ref);
+    }
+  });
+
   await t.test('/ redirects to /control', async () => {
     const res = await fetch(srv.url + '/', { redirect: 'manual' });
     assert.strictEqual(res.status, 302);

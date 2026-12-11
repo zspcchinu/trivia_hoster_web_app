@@ -180,26 +180,32 @@ body[data-stage="full"] .prompt { display: none; }
 .conn[hidden] { display: none; }
 
 /* ---------- Buzzer ---------- */
+/* Compact card in the top-right corner, so it never covers the question or answer text. */
 .buzz-banner {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  top: 2vh;
+  right: 1.5vw;
   z-index: 5;
+  max-width: 34vw;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6vh;
-  padding: 3vh 4vw;
+  align-items: flex-end;
+  text-align: right;
+  gap: 0.3vh;
+  padding: 1.4vh 1.8vw;
+  border-radius: 1.4vmin;
   color: #fff;
   text-shadow: 0 0.3vmin 1vmin rgba(0, 0, 0, 0.45);
-  transform: translateY(110%);
+  box-shadow: 0 1vmin 3vmin rgba(0, 0, 0, 0.55);
+  transform: translateX(calc(100% + 3vw));
   transition: transform 180ms ease-out;
 }
 .buzz-banner.on { transform: none; }
-.buzz-team { font-size: 9vmin; font-weight: 900; letter-spacing: 0.02em; line-height: 1.05; }
-.buzz-sub { font-size: 3.4vmin; font-weight: 700; opacity: 0.92; text-transform: uppercase; letter-spacing: 0.12em; }
+.buzz-team {
+  font-size: 4.6vmin; font-weight: 900; letter-spacing: 0.02em; line-height: 1.1;
+  max-width: 100%; overflow-wrap: anywhere;
+}
+.buzz-sub { font-size: 2vmin; font-weight: 700; opacity: 0.92; text-transform: uppercase; letter-spacing: 0.12em; }
 .buzz-banner.correct { background: #1f7a45 !important; }
 .buzz-banner.wrong { background: #8a2323 !important; }
 .buzz-open {

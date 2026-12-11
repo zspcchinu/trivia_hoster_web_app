@@ -122,8 +122,10 @@
     banner.classList.remove('correct', 'wrong');
     if (flashing && !winner) {
       var t = teamById(res.teamId);
-      bannerTeam.textContent = res.kind === 'correct' ? 'Correct! ' + t.name : 'Wrong: ' + t.name;
-      bannerSub.textContent = res.kind === 'correct' ? '+' + res.points + (res.points === 1 ? ' point' : ' points') : 'others can buzz';
+      bannerTeam.textContent = t.name;
+      bannerSub.textContent = res.kind === 'correct'
+        ? '✓ Correct · +' + res.points + (res.points === 1 ? ' point' : ' points')
+        : '✗ Wrong · others can buzz';
       banner.classList.add('on', res.kind);
     } else if (winner) {
       banner.style.background = winner.color;

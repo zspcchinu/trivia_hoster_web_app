@@ -409,12 +409,16 @@ kbd {
 /* preview buzz banner */
 .pv-buzz {
   position: absolute;
-  left: 0; right: 0; bottom: 0;
-  padding: 4px 8px;
+  top: 6px; right: 6px;
+  z-index: 2;
+  max-width: 45%;
+  padding: 3px 8px;
+  border-radius: 5px;
   font-weight: 800;
-  font-size: 13px;
-  text-align: center;
+  font-size: 12px;
+  text-align: right;
   color: #fff;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 .buzz-hint { margin: -6px 0 12px; }

@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Generated thumbnails
+.cache/
+
+# Runtime game state (position is restored from here on restart)
+state/
+
+# User-supplied media: keep the committed samples, ignore everything else
+media/*
+!media/samples/
+media/samples/*
+!media/samples/*.svg
+!media/README.md
+
+# Logs
+npm-debug.log*
+*.log
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+*.swp
+*~
+.vscode/
+.idea/

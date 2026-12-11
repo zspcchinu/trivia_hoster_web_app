@@ -1,0 +1,94 @@
+'use strict';
+
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+
+const ROOT = path.resolve(__dirname, '..');
+
+/** Default locations. Every one can be overridden (tests use temp dirs). */
+function defaultConfig(env = process.env) {
+  return {
+    port: parsePort(env.PORT, 3000),
+    host: env.HOST || undefined,
+    dataDir: env.TRIVIA_DATA_DIR || path.join(ROOT, 'data'),
+    mediaDir: env.TRIVIA_MEDIA_DIR || path.join(ROOT, 'media'),
+    stateFile: env.TRIVIA_STATE_FILE || path.join(ROOT, 'state', 'state.json'),
+    cacheDir: env.TRIVIA_CACHE_DIR || path.join(ROOT, '.cache', 'thumbs'),
+    publicDir: path.join(ROOT, 'public'),
+    watch: true,
+    log: console,
+  };
+}
+
+function parsePort(value, fallback) {
+  if (value === undefined || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 65535) {
+    throw new Error(`Invalid PORT "${value}": must be an integer 0-65535`);
+  }
+  return n;
+}
+
+async function createServer(options = {}) {
+  const cfg = { ...defaultConfig({}), ...options };
+  const app = express();
+  app.disable('x-powered-by');
+  const server = http.createServer(app);
+  const io = new Server(server);
+
+  const page = (name) => (req, res) =>
+    res.sendFile(path.join(cfg.publicDir, name, 'index.html'));
+
+  app.get('/', (req, res) => res.redirect('/control'));
+  app.get('/display', page('display'));
+  app.get('/control', page('control'));
+  app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.use(express.static(cfg.publicDir, { index: false, redirect: false }));
+
+  io.on('connection', (socket) => {
+    socket.emit('hello', { role: socket.handshake.auth && socket.handshake.auth.role });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(cfg.port, cfg.host, resolve);
+  });
+  const port = server.address().port;
+  const url = `http://localhost:${port}`;
+
+  async function close() {
+    io.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(() => resolve()));
+  }
+
+  return { app, io, server, port, url, close };
+}
+
+module.exports = { createServer, defaultConfig, parsePort };
+
+if (require.main === module) {
+  let cfg;
+  try {
+    cfg = defaultConfig();
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  createServer(cfg)
+    .then(({ url }) => {
+      console.log(`Trivia server listening on ${url}`);
+      console.log(`  TV / display : ${url}/display`);
+      console.log(`  Host control : ${url}/control`);
+    })
+    .catch((err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.error(`Port ${cfg.port} is already in use. Set PORT to another value.`);
+      } else {
+        console.error(err);
+      }
+      process.exit(1);
+    });
+}

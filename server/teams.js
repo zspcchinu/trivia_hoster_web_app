@@ -120,7 +120,8 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
     }
     case 'buzz': {
       const t = findTeam(state, cmd.teamId);
-      if (!t || !b.open || !q) return state;
+      // Ignored while the TV shows standby: nobody can see a question to buzz on.
+      if (!t || !b.open || !q || state.stage === 'standby') return state;
       if (b.lockedOut.includes(t.id) || b.order.some((o) => o.teamId === t.id)) return state;
       const at = Number.isFinite(cmd.at) ? cmd.at : null;
       const order = [...b.order, { teamId: t.id, at }];

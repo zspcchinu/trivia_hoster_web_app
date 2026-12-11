@@ -71,6 +71,25 @@ test('first buzz wins; later buzzes are recorded in order; closed buzzers ignore
   assert.deepStrictEqual(s.buzzer.order.map((o) => o.teamId), ['team2', 'team1']);
 });
 
+test('every team is listed however late it buzzes, once per round', () => {
+  let s = run(withTeams('A', 'B', 'C'), { type: 'select', id: 't' }, { type: 'nextStage' },
+    { type: 'buzz', teamId: 'team1', at: 1000 },
+    { type: 'buzz', teamId: 'team3', at: 4500 },   // 3.5 s later
+    { type: 'buzz', teamId: 'team2', at: 61000 },  // a minute later
+    { type: 'buzz', teamId: 'team3', at: 70000 }); // repeat press
+  assert.deepStrictEqual(s.buzzer.order, [
+    { teamId: 'team1', at: 1000 }, { teamId: 'team3', at: 4500 }, { teamId: 'team2', at: 61000 },
+  ]);
+});
+
+test('buzzes are ignored while the TV is on standby', () => {
+  let s = run(withTeams('A'), { type: 'select', id: 't' }, { type: 'nextStage' }, { type: 'standby' });
+  assert.strictEqual(s.buzzer.open, true, 'round stays open for when the question comes back');
+  assert.strictEqual(run(s, { type: 'buzz', teamId: 'team1' }), s);
+  s = run(s, { type: 'stage', stage: 'question' }, { type: 'buzz', teamId: 'team1' });
+  assert.strictEqual(s.buzzer.winner, 'team1');
+});
+
 test('correct awards the question points (default 1) and closes the round', () => {
   let s = run(withTeams('A', 'B'), { type: 'select', id: 't' }, { type: 'nextStage' }, { type: 'buzz', teamId: 'team2' });
   s = run(s, { type: 'judge', result: 'correct' });

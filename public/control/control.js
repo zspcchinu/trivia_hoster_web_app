@@ -246,11 +246,15 @@
       st.className = 'buzz-status';
       st.style.borderColor = '';
     }
+    var first = b.order.length ? b.order[0].at : null;
     var order = b.order.map(function (o, i) {
-      return '<li>' + teamLabel(o.teamId) + (i === 0 ? '' : delta(o.at, b.order[0].at)) + '</li>';
+      var tie = i > 0 ? o.at != null && o.at === first : b.order.length > 1 && b.order[1].at != null && b.order[1].at === first;
+      return '<li>' + teamLabel(o.teamId) + (i === 0 ? ' <span class="muted small">first</span>' : delta(o.at, first)) +
+        (tie ? ' <span class="tie">tie: same instant</span>' : '') + '</li>';
     });
     b.lockedOut.forEach(function (id) { order.push('<li class="muted">' + teamLabel(id) + ': wrong, locked out</li>'); });
     $('buzz-order').innerHTML = order.join('');
+    $('buzz-hint').hidden = !b.order.length;
 
     $('buzz-toggle').querySelector('.label').textContent = b.open ? 'Close buzzers' : 'Open buzzers';
     $('buzz-toggle').disabled = !canSend || !q || !state.teams.length;
@@ -263,8 +267,12 @@
     $('judge-correct').lastChild.textContent = 'Correct (+' + pts + ')';
   }
 
+  /** Gap behind the first buzz: "+31 ms" for close calls, "+2.4 s" for later ones. */
   function delta(at, first) {
-    return at != null && first != null ? ' <span class="muted small">+' + Math.max(0, Math.round(at - first)) + ' ms</span>' : '';
+    if (at == null || first == null) return '';
+    var ms = Math.max(0, at - first);
+    var text = ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';
+    return ' <span class="muted small">+' + text + '</span>';
   }
 
   var teamRowsKey = '';
@@ -278,6 +286,7 @@
       list.innerHTML = '';
       teams.forEach(function (t) { list.appendChild(buildTeamRow(t.id)); });
     }
+    $('teams-head').hidden = !teams.length;
     var pairing = window.Controllers && Controllers.pairingTeam();
     teams.forEach(function (t, i) {
       var row = list.querySelector('[data-id="' + t.id + '"]');
@@ -330,7 +339,7 @@
     li.innerHTML =
       '<span class="bar"></span>' +
       '<input class="name" type="text" maxlength="40" aria-label="Team name">' +
-      '<span class="score-box"><button class="btn score-btn minus" type="button" title="Subtract 1 point">−</button>' +
+      '<span class="score-box" title="Score. Use − / + to correct it by hand"><button class="btn score-btn minus" type="button" title="Subtract 1 point">−</button>' +
       '<span class="score">0</span>' +
       '<button class="btn score-btn plus" type="button" title="Add 1 point">+</button></span>' +
       '<span class="pad"><span class="pad-name"></span></span>' +

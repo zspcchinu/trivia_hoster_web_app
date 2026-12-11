@@ -340,7 +340,8 @@ kbd {
 .teams { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .team {
   display: grid;
-  grid-template-columns: 8px minmax(120px, 1fr) auto minmax(170px, auto) auto;
+  /* fixed columns so the header lines up with every row */
+  grid-template-columns: 8px minmax(120px, 1fr) 140px minmax(150px, 220px) 250px;
   gap: 12px;
   align-items: center;
   padding: 8px 10px;
@@ -369,7 +370,8 @@ kbd {
 .pad .pad-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
 .pad-ok { color: var(--ok); }
 .pad-warn { color: var(--warn); }
-.team-actions { display: flex; gap: 6px; }
+.team-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.score-box { justify-content: center; }
 .team.flash { box-shadow: 0 0 0 3px var(--accent); background: #2e2a14; }
 .team.pairing { box-shadow: 0 0 0 3px var(--warn); }
 .team.winner { box-shadow: 0 0 0 3px var(--ok); }
@@ -397,3 +399,26 @@ kbd {
   text-align: center;
   color: #fff;
 }
+
+.buzz-hint { margin: -6px 0 12px; }
+.tie {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #3a2f10;
+  color: var(--warn);
+  margin-left: 4px;
+}
+
+.teams-head {
+  background: none;
+  border: 0;
+  padding: 0 10px 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.teams-head > span:nth-child(2) { padding-left: 8px; }
+.score-head { text-align: center; }

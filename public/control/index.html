@@ -59,6 +59,7 @@
         <h3>Buzzers</h3>
         <div id="buzz-status" class="buzz-status">Closed</div>
         <ol id="buzz-order" class="buzz-order"></ol>
+        <div id="buzz-hint" class="muted small buzz-hint" hidden>Each team's first press in a round is listed, however late. Repeat presses are ignored.</div>
         <div class="buzz-buttons">
           <button id="buzz-toggle" class="btn" type="button"><span class="key">B</span><span class="label">Open buzzers</span></button>
           <button id="judge-correct" class="btn btn-ok" type="button"><span class="key">C</span>Correct</button>
@@ -100,6 +101,9 @@
           <span id="pad-support" class="muted small"></span>
         </div>
         <div id="pair-banner" class="confirm" hidden></div>
+        <div id="teams-head" class="team teams-head" hidden>
+          <span></span><span>Team</span><span class="score-head">Score</span><span>Controller</span><span></span>
+        </div>
         <ul id="teams" class="teams"></ul>
         <form id="add-team" class="add-team" autocomplete="off">
           <input id="team-name" type="text" maxlength="40" placeholder="New team name">

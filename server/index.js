@@ -4,6 +4,8 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
+const { QuestionStore } = require('./questions');
+const { createThumbnailer, mountMedia } = require('./media');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -33,10 +35,22 @@ function parsePort(value, fallback) {
 
 async function createServer(options = {}) {
   const cfg = { ...defaultConfig({}), ...options };
+  const log = cfg.log;
   const app = express();
   app.disable('x-powered-by');
   const server = http.createServer(app);
   const io = new Server(server);
+
+  const questions = new QuestionStore({
+    file: path.join(cfg.dataDir, 'questions.json'),
+    mediaDir: cfg.mediaDir,
+    log,
+  });
+  questions.load();
+  const thumbnailer = createThumbnailer({ mediaDir: cfg.mediaDir, cacheDir: cfg.cacheDir, log });
+  questions.on('change', () => thumbnailer.warm(questions.list()));
+  thumbnailer.warm(questions.list());
+  if (cfg.watch) questions.watch();
 
   const page = (name) => (req, res) =>
     res.sendFile(path.join(cfg.publicDir, name, 'index.html'));
@@ -45,6 +59,13 @@ async function createServer(options = {}) {
   app.get('/display', page('display'));
   app.get('/control', page('control'));
   app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.get('/api/questions', (req, res) => res.json(questions.toJSON()));
+  // Re-checks media files (e.g. after copying videos into media/) without a restart.
+  app.post('/api/questions/reload', (req, res) => {
+    questions.load();
+    res.json(questions.toJSON());
+  });
+  mountMedia(app, { mediaDir: cfg.mediaDir, thumbnailer });
   app.use(express.static(cfg.publicDir, { index: false, redirect: false }));
 
   io.on('connection', (socket) => {
@@ -59,12 +80,13 @@ async function createServer(options = {}) {
   const url = `http://localhost:${port}`;
 
   async function close() {
+    questions.unwatch();
     io.close();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(() => resolve()));
   }
 
-  return { app, io, server, port, url, close };
+  return { app, io, server, port, url, close, questions };
 }
 
 module.exports = { createServer, defaultConfig, parsePort };

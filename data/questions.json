@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "id": "text-capital-australia",
+      "type": "text",
+      "category": "Geography",
+      "points": 1,
+      "prompt": "What is the capital city of Australia?",
+      "answer": "Canberra",
+      "hostNotes": "Common wrong answers: Sydney, Melbourne.",
+      "highlights": ["capital city", "Canberra"]
+    },
+    {
+      "id": "text-water-boil",
+      "type": "text",
+      "category": "Science",
+      "points": 1,
+      "prompt": "At sea level, at what temperature in degrees Celsius does water boil?",
+      "answer": "100 °C",
+      "hostNotes": "Accept 212 °F if they say Fahrenheit.",
+      "highlights": ["sea level", "Celsius"]
+    },
+    {
+      "id": "text-octopus-hearts",
+      "type": "text",
+      "category": "Nature",
+      "points": 2,
+      "prompt": "How many hearts does an octopus have?",
+      "answer": "Three",
+      "hostNotes": "Two pump blood through the gills, one through the rest of the body.",
+      "highlights": ["hearts", "Three"]
+    },
+    {
+      "id": "image-ringed-planet",
+      "type": "image",
+      "category": "Space",
+      "points": 1,
+      "prompt": "Which planet in our solar system is best known for its bright rings?",
+      "answer": "Saturn",
+      "hostNotes": "Jupiter, Uranus and Neptune have faint rings too.",
+      "highlights": ["rings", "Saturn"],
+      "imageFile": "samples/ringed-planet.svg"
+    },
+    {
+      "id": "image-flag",
+      "type": "image",
+      "category": "Flags",
+      "points": 1,
+      "prompt": "Which country's flag is this?",
+      "answer": "Japan",
+      "hostNotes": "The red disc represents the sun.",
+      "highlights": ["flag"],
+      "imageFile": "samples/flag-red-disc.svg"
+    },
+    {
+      "id": "image-shape-sides",
+      "type": "image",
+      "category": "Maths",
+      "points": 1,
+      "prompt": "How many sides does this shape have?",
+      "answer": "Six (a hexagon)",
+      "hostNotes": "",
+      "highlights": ["sides", "hexagon"],
+      "imageFile": "samples/hexagon.svg"
+    },
+    {
+      "id": "video-sample-clip",
+      "type": "video",
+      "category": "Video",
+      "points": 2,
+      "prompt": "Watch closely: what happens next?",
+      "answer": "Replace this with your own answer",
+      "hostNotes": "Put any short MP4 at media/samples/sample-video.mp4 to try this question. Clip times accept seconds (12.5) or \"m:ss\" text.",
+      "highlights": ["what happens next"],
+      "videoFile": "samples/sample-video.mp4",
+      "questionClip": { "start": 0, "end": 3.5 },
+      "revealClip": { "start": 0, "end": "0:08" }
+    },
+    {
+      "id": "video-full-reveal",
+      "type": "video",
+      "category": "Video",
+      "points": 2,
+      "prompt": "Name the scene from the first two seconds.",
+      "answer": "Replace this with your own answer",
+      "hostNotes": "No revealClip, so the reveal plays the whole video. The file is deliberately missing to show the warning.",
+      "highlights": [],
+      "videoFile": "samples/missing-example.mp4",
+      "questionClip": { "start": 0, "end": 2 }
+    }
+  ]
+}

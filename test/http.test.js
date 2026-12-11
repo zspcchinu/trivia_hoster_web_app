@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { makeFixture, startServer, freePort } = require('./helpers');
@@ -28,6 +29,56 @@ test('HTTP routes', async (t) => {
   await t.test('/api/health', async () => {
     const res = await fetch(srv.url + '/api/health');
     assert.deepStrictEqual(await res.json(), { ok: true });
+  });
+
+  await t.test('/api/questions returns questions with warnings', async () => {
+    const body = await (await fetch(srv.url + '/api/questions')).json();
+    assert.strictEqual(body.loadError, null);
+    assert.strictEqual(body.questions.length, 4);
+    const v2 = body.questions.find((q) => q.id === 'v2');
+    assert.ok(v2.warnings.length > 0);
+  });
+
+  await t.test('/media supports range requests (206)', async () => {
+    const res = await fetch(srv.url + '/media/clips/clip.mp4', { headers: { Range: 'bytes=0-99' } });
+    assert.strictEqual(res.status, 206);
+    assert.strictEqual(res.headers.get('content-range'), 'bytes 0-99/4096');
+    assert.strictEqual((await res.arrayBuffer()).byteLength, 100);
+    assert.match(res.headers.get('accept-ranges'), /bytes/);
+  });
+
+  await t.test('missing media is a 404 and the server stays up', async () => {
+    const res = await fetch(srv.url + '/media/clips/does-not-exist.mp4');
+    assert.strictEqual(res.status, 404);
+    assert.strictEqual((await fetch(srv.url + '/api/health')).status, 200);
+  });
+
+  await t.test('path traversal out of media/ is blocked', async () => {
+    for (const p of ['/media/../data/questions.json', '/media/%2e%2e/data/questions.json',
+      '/media/..%2fdata%2fquestions.json', '/thumbs/..%2fdata%2fquestions.json']) {
+      const res = await fetch(srv.url + p);
+      const text = await res.text();
+      assert.ok(res.status >= 400 || !text.includes('"questions"'), `${p} -> ${res.status}`);
+      assert.ok(!text.includes('capital of France'), `${p} leaked data`);
+    }
+  });
+
+  await t.test('/thumbs generates a cached WebP thumbnail', async () => {
+    const res = await fetch(srv.url + '/thumbs/pics/red.svg');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.headers.get('content-type'), 'image/webp');
+    const buf = Buffer.from(await res.arrayBuffer());
+    assert.strictEqual(buf.subarray(8, 12).toString(), 'WEBP');
+    const cached = fs.readdirSync(fx.cacheDir).filter((f) => f.endsWith('.webp'));
+    assert.strictEqual(cached.length, 1);
+    // second request is served from cache
+    assert.strictEqual((await fetch(srv.url + '/thumbs/pics/red.svg')).status, 200);
+    assert.strictEqual(fs.readdirSync(fx.cacheDir).filter((f) => f.endsWith('.webp')).length, 1);
+  });
+
+  await t.test('/thumbs for a missing or non-image file is a 404', async () => {
+    assert.strictEqual((await fetch(srv.url + '/thumbs/pics/none.png')).status, 404);
+    assert.strictEqual((await fetch(srv.url + '/thumbs/clips/clip.mp4')).status, 404);
   });
 });
 

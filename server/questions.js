@@ -1,0 +1,355 @@
+'use strict';
+
+// Loads, validates and watches data/questions.json.
+//
+// The file on disk is the single source of question data (a future /editor page will
+// write it via save()). Every record is normalized into a runtime shape that also carries
+// `warnings` and resolved `media` info, so a bad record or a missing file shows up as a
+// warning in /control instead of crashing the server.
+
+const fs = require('fs');
+const path = require('path');
+const { EventEmitter } = require('events');
+
+const TYPES = ['text', 'image', 'video'];
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i;
+const VIDEO_EXT = /\.(mp4|m4v|webm|ogv|mov|mkv)$/i;
+
+/**
+ * Normalizes a media path from questions.json: forward slashes, relative to the media
+ * folder, no "..", no absolute or drive paths. Returns { rel } or { error }.
+ */
+function normalizeMediaPath(input) {
+  if (typeof input !== 'string' || !input.trim()) return { error: 'path is empty' };
+  const p = input.trim().replace(/\\/g, '/');
+  if (p.startsWith('/') || /^[a-zA-Z]:/.test(p) || path.isAbsolute(p)) {
+    return { error: `"${input}" must be relative to the media folder, not an absolute path` };
+  }
+  const segments = p.split('/').filter((s) => s !== '' && s !== '.');
+  if (segments.includes('..')) return { error: `"${input}" must not contain ".."` };
+  if (!segments.length) return { error: 'path is empty' };
+  return { rel: segments.join('/') };
+}
+
+/**
+ * Checks that a relative media path exists with EXACTLY this letter case.
+ * Windows and macOS ignore case, Linux does not, so a case mismatch would work on the
+ * host's laptop but break elsewhere. Matching is done segment by segment against
+ * readdir() so results are identical on every OS.
+ * Returns { status: 'ok' | 'missing' | 'case-mismatch', actual }.
+ */
+function checkMediaFile(mediaDir, rel) {
+  let dir = mediaDir;
+  const actual = [];
+  let mismatch = false;
+  const segments = rel.split('/');
+  for (let i = 0; i < segments.length; i++) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir);
+    } catch {
+      return { status: 'missing' };
+    }
+    let name = segments[i];
+    if (!entries.includes(name)) {
+      const lower = name.toLowerCase();
+      const found = entries.find((e) => e.toLowerCase() === lower);
+      if (!found) return { status: 'missing' };
+      name = found;
+      mismatch = true;
+    }
+    actual.push(name);
+    dir = path.join(dir, name);
+  }
+  try {
+    if (!fs.statSync(dir).isFile()) return { status: 'missing' };
+  } catch {
+    return { status: 'missing' };
+  }
+  return { status: mismatch ? 'case-mismatch' : 'ok', actual: actual.join('/') };
+}
+
+/** Parses a clip time: number of seconds, or "ss", "m:ss", "h:mm:ss" (decimals allowed). */
+function parseTime(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : NaN;
+  if (typeof value !== 'string' || !value.trim()) return NaN;
+  const parts = value.trim().split(':');
+  if (parts.length > 3) return NaN;
+  let total = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    // Only the last part may have decimals; earlier parts must be whole numbers.
+    const ok = i === parts.length - 1 ? /^\d+(\.\d+)?$/.test(part) : /^\d+$/.test(part);
+    if (!ok) return NaN;
+    const n = Number(part);
+    if (i > 0 && n >= 60) return NaN;
+    total = total * 60 + n;
+  }
+  return total;
+}
+
+/** Validates { start, end }. Returns { clip } or { error }. */
+function normalizeClip(raw, label) {
+  if (raw === undefined || raw === null) return { clip: null };
+  if (typeof raw !== 'object') return { error: `${label} must be an object like { "start": 0, "end": 5 }` };
+  const start = parseTime(raw.start === undefined ? 0 : raw.start);
+  const end = parseTime(raw.end);
+  if (Number.isNaN(start)) return { error: `${label}.start "${raw.start}" is not a valid time` };
+  if (Number.isNaN(end)) return { error: `${label}.end "${raw.end}" is not a valid time` };
+  if (end <= start) return { error: `${label}.end (${end}s) must be after start (${start}s)` };
+  return { clip: { start, end } };
+}
+
+function mediaUrl(prefix, rel) {
+  return prefix + rel.split('/').map(encodeURIComponent).join('/');
+}
+
+/** Normalizes one raw record. Never throws. */
+function normalizeQuestion(raw, index, mediaDir) {
+  const warnings = [];
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  if (r !== raw) warnings.push('Record is not an object');
+
+  let id = typeof r.id === 'string' || typeof r.id === 'number' ? String(r.id).trim() : '';
+  if (!id) {
+    id = `#${index + 1}`;
+    warnings.push(`Missing id; using "${id}"`);
+  }
+
+  let type = r.type;
+  if (!TYPES.includes(type)) {
+    warnings.push(`Unknown type "${type}"; treating as text`);
+    type = 'text';
+  }
+
+  const str = (v) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
+  const prompt = str(r.prompt);
+  const answer = str(r.answer);
+  if (!prompt.trim()) warnings.push('Prompt is empty');
+  if (!answer.trim()) warnings.push('Answer is empty');
+
+  let points = null;
+  if (r.points !== undefined && r.points !== null) {
+    if (typeof r.points === 'number' && Number.isFinite(r.points)) points = r.points;
+    else warnings.push(`points "${r.points}" is not a number; ignored`);
+  }
+
+  let highlights = [];
+  if (r.highlights !== undefined) {
+    if (!Array.isArray(r.highlights)) {
+      warnings.push('highlights must be an array of phrases');
+    } else {
+      highlights = r.highlights.filter((h) => typeof h === 'string' && h.trim()).map((h) => h.trim());
+      const haystack = (prompt + '\n' + answer).toLowerCase();
+      for (const h of highlights) {
+        if (!haystack.includes(h.toLowerCase())) {
+          warnings.push(`Highlight "${h}" does not appear in the prompt or answer`);
+        }
+      }
+    }
+  }
+
+  const q = {
+    id,
+    type,
+    category: str(r.category).trim() || null,
+    points,
+    prompt,
+    answer,
+    hostNotes: str(r.hostNotes),
+    highlights,
+    imageFile: null,
+    videoFile: null,
+    questionClip: null,
+    revealClip: null,
+    media: null, // { url, thumbUrl?, ok, status }
+    warnings,
+  };
+
+  const resolveMedia = (field, extRe, kind) => {
+    const n = normalizeMediaPath(r[field]);
+    if (n.error) {
+      warnings.push(`${field}: ${n.error}`);
+      q.media = { url: null, thumbUrl: null, ok: false, status: 'invalid' };
+      return;
+    }
+    q[field] = n.rel;
+    if (!extRe.test(n.rel)) warnings.push(`${field} "${n.rel}" does not look like ${kind} file`);
+    const check = checkMediaFile(mediaDir, n.rel);
+    if (check.status === 'missing') {
+      warnings.push(`Media file not found: media/${n.rel}`);
+      q.media = { url: null, thumbUrl: null, ok: false, status: 'missing' };
+      return;
+    }
+    if (check.status === 'case-mismatch') {
+      warnings.push(
+        `Filename case differs: questions.json says "${n.rel}" but the file is "${check.actual}". ` +
+          'This works on Windows but will break on Linux; fix the spelling.'
+      );
+    }
+    // Serve the file by its real name so it works on every OS even with a case mismatch.
+    q.media = {
+      url: mediaUrl('/media/', check.actual),
+      thumbUrl: type === 'image' ? mediaUrl('/thumbs/', check.actual) : null,
+      ok: check.status === 'ok',
+      status: check.status,
+    };
+  };
+
+  if (type === 'image') {
+    resolveMedia('imageFile', IMAGE_EXT, 'an image');
+  } else if (type === 'video') {
+    resolveMedia('videoFile', VIDEO_EXT, 'a video');
+    const qc = normalizeClip(r.questionClip, 'questionClip');
+    if (qc.error) warnings.push(qc.error);
+    else if (!qc.clip) warnings.push('questionClip is missing; the question stage will play the whole video');
+    q.questionClip = qc.clip || null;
+    const rc = normalizeClip(r.revealClip, 'revealClip');
+    if (rc.error) warnings.push(rc.error + '; the reveal will play the full video');
+    q.revealClip = rc.clip || null;
+  }
+
+  return q;
+}
+
+/** Normalizes a whole parsed questions.json document. */
+function normalizeDocument(doc, mediaDir) {
+  const errors = [];
+  let list;
+  if (Array.isArray(doc)) list = doc;
+  else if (doc && Array.isArray(doc.questions)) list = doc.questions;
+  else {
+    errors.push('questions.json must contain { "questions": [ ... ] }');
+    list = [];
+  }
+  const seen = new Map();
+  const questions = list.map((raw, i) => {
+    const q = normalizeQuestion(raw, i, mediaDir);
+    if (seen.has(q.id)) {
+      const newId = `${q.id}~${i + 1}`;
+      q.warnings.push(`Duplicate id "${q.id}"; renamed to "${newId}" for this session`);
+      q.id = newId;
+    }
+    seen.set(q.id, true);
+    return q;
+  });
+  return { questions, errors };
+}
+
+class QuestionStore extends EventEmitter {
+  constructor({ file, mediaDir, log = console }) {
+    super();
+    this.file = file;
+    this.mediaDir = mediaDir;
+    this.log = log;
+    this.questions = [];
+    this.byId = new Map();
+    this.loadError = null;
+    this.errors = [];
+    this.loadedAt = 0;
+    this._watcher = null;
+    this._timer = null;
+  }
+
+  /** (Re)loads the file. On a parse error the last good question set is kept. */
+  load() {
+    let text;
+    try {
+      text = fs.readFileSync(this.file, 'utf8');
+    } catch (err) {
+      this.loadError = err.code === 'ENOENT'
+        ? `Questions file not found: ${this.file}`
+        : `Could not read questions file: ${err.message}`;
+      this.log.warn(this.loadError);
+      this.emit('change');
+      return false;
+    }
+    let doc;
+    try {
+      doc = JSON.parse(text.replace(/^﻿/, '')); // tolerate a BOM from Windows editors
+    } catch (err) {
+      this.loadError = `questions.json is not valid JSON (${err.message}). ` +
+        (this.questions.length ? 'Still using the last good version.' : '');
+      this.log.warn(this.loadError);
+      this.emit('change');
+      return false;
+    }
+    const { questions, errors } = normalizeDocument(doc, this.mediaDir);
+    this.questions = questions;
+    this.byId = new Map(questions.map((q) => [q.id, q]));
+    this.errors = errors;
+    this.loadError = null;
+    this.loadedAt = Date.now();
+    this.emit('change');
+    return true;
+  }
+
+  get(id) {
+    return this.byId.get(id) || null;
+  }
+
+  list() {
+    return this.questions;
+  }
+
+  /** Revalidates media without re-reading JSON (e.g. after files are added to media/). */
+  recheckMedia() {
+    return this.load();
+  }
+
+  /**
+   * Writes a raw questions document atomically and reloads it.
+   * Extension point for the future /editor page.
+   */
+  save(doc) {
+    const tmp = this.file + '.tmp';
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + '\n');
+    fs.renameSync(tmp, this.file);
+    return this.load();
+  }
+
+  /** Reloads automatically when questions.json changes on disk. */
+  watch() {
+    if (this._watcher) return;
+    const dir = path.dirname(this.file);
+    const base = path.basename(this.file);
+    try {
+      // Watch the folder, not the file: many editors save by replacing the file.
+      this._watcher = fs.watch(dir, (event, filename) => {
+        if (filename && filename !== base) return;
+        clearTimeout(this._timer);
+        this._timer = setTimeout(() => this.load(), 200);
+      });
+      this._watcher.on('error', (err) => this.log.warn('questions watcher error:', err.message));
+    } catch (err) {
+      this.log.warn('Could not watch questions.json for changes:', err.message);
+    }
+  }
+
+  unwatch() {
+    clearTimeout(this._timer);
+    if (this._watcher) this._watcher.close();
+    this._watcher = null;
+  }
+
+  /** Payload sent to clients. */
+  toJSON() {
+    return {
+      questions: this.questions,
+      loadError: this.loadError,
+      errors: this.errors,
+      loadedAt: this.loadedAt,
+    };
+  }
+}
+
+module.exports = {
+  QuestionStore,
+  normalizeMediaPath,
+  checkMediaFile,
+  normalizeQuestion,
+  normalizeDocument,
+  parseTime,
+  IMAGE_EXT,
+};

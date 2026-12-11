@@ -205,8 +205,201 @@
 
     renderImage(q, stage, canSend);
     renderVideo(q, stage, canSend);
+    renderBuzzer(q, stage, canSend);
+    renderTeams(canSend);
     renderPrivate(q);
     renderPreview(q, stage);
+    rumbleOnNewWinner();
+  }
+
+  // ------------------------------------------------------------ teams + buzzers
+
+  function team(id) {
+    return (state && state.teams.find(function (t) { return t.id === id; })) || null;
+  }
+
+  function teamLabel(id) {
+    var t = team(id);
+    return t ? '<span class="swatch" style="background:' + t.color + '"></span>' + Highlight.escapeHtml(t.name) : '?';
+  }
+
+  function renderBuzzer(q, stage, canSend) {
+    var b = state.buzzer;
+    var st = $('buzz-status');
+    var winner = team(b.winner);
+    if (!state.teams.length) {
+      st.textContent = 'Add teams below to use buzzers';
+      st.className = 'buzz-status muted';
+    } else if (winner) {
+      st.innerHTML = teamLabel(winner.id) + ' buzzed first!';
+      st.className = 'buzz-status winner';
+      st.style.borderColor = winner.color;
+    } else if (b.open) {
+      st.textContent = 'Buzzers OPEN: waiting for a buzz…';
+      st.className = 'buzz-status open';
+      st.style.borderColor = '';
+    } else {
+      var r = b.result && team(b.result.teamId);
+      st.innerHTML = r && b.result.kind === 'correct'
+        ? 'Closed. ' + teamLabel(r.id) + ' answered correctly (+' + b.result.points + ')'
+        : 'Buzzers closed';
+      st.className = 'buzz-status';
+      st.style.borderColor = '';
+    }
+    var order = b.order.map(function (o, i) {
+      return '<li>' + teamLabel(o.teamId) + (i === 0 ? '' : delta(o.at, b.order[0].at)) + '</li>';
+    });
+    b.lockedOut.forEach(function (id) { order.push('<li class="muted">' + teamLabel(id) + ': wrong, locked out</li>'); });
+    $('buzz-order').innerHTML = order.join('');
+
+    $('buzz-toggle').querySelector('.label').textContent = b.open ? 'Close buzzers' : 'Open buzzers';
+    $('buzz-toggle').disabled = !canSend || !q || !state.teams.length;
+    $('judge-correct').disabled = !canSend || !winner;
+    $('judge-wrong').disabled = !canSend || !winner;
+    $('buzz-reset').disabled = !canSend || !(b.winner || b.order.length || b.lockedOut.length || b.result);
+    $('auto-open').checked = !!state.settings.autoOpenBuzzers;
+    $('auto-open').disabled = !canSend;
+    var pts = q && q.points != null ? q.points : 1;
+    $('judge-correct').lastChild.textContent = 'Correct (+' + pts + ')';
+  }
+
+  function delta(at, first) {
+    return at != null && first != null ? ' <span class="muted small">+' + Math.max(0, Math.round(at - first)) + ' ms</span>' : '';
+  }
+
+  var teamRowsKey = '';
+  function renderTeams(canSend) {
+    var list = $('teams');
+    var teams = state.teams;
+    if (window.Controllers) Controllers.prune(teams.map(function (t) { return t.id; }));
+    var key = teams.map(function (t) { return t.id; }).join(',');
+    if (key !== teamRowsKey) {
+      teamRowsKey = key;
+      list.innerHTML = '';
+      teams.forEach(function (t) { list.appendChild(buildTeamRow(t.id)); });
+    }
+    var pairing = window.Controllers && Controllers.pairingTeam();
+    teams.forEach(function (t, i) {
+      var row = list.querySelector('[data-id="' + t.id + '"]');
+      if (!row) return;
+      row.querySelector('.bar').style.background = t.color;
+      var input = row.querySelector('input.name');
+      if (document.activeElement !== input) input.value = t.name;
+      input.title = 'Team ' + (i + 1) + ' (number key ' + (i < 9 ? i + 1 : '–') + '). Click to rename';
+      row.querySelector('.score').textContent = fmtScore(t.score);
+      row.classList.toggle('winner', state.buzzer.winner === t.id);
+      row.classList.toggle('locked', state.buzzer.lockedOut.indexOf(t.id) !== -1);
+      row.classList.toggle('pairing', pairing === t.id);
+      var ps = window.Controllers ? Controllers.status(t.id) : { paired: false };
+      var padEl = row.querySelector('.pad-name');
+      if (!ps.paired) { padEl.textContent = 'No controller'; padEl.className = 'pad-name muted'; }
+      else if (ps.connected) { padEl.textContent = '🎮 ' + ps.name; padEl.className = 'pad-name pad-ok'; }
+      else { padEl.textContent = '🎮 ' + ps.name + ': press a button'; padEl.className = 'pad-name pad-warn'; }
+      padEl.title = ps.paired && !ps.connected
+        ? 'Not seen yet. Browsers only see a controller after one of its buttons is pressed. If it was unplugged, pair it again.'
+        : '';
+      var pairBtn = row.querySelector('.pair');
+      pairBtn.textContent = pairing === t.id ? 'Cancel' : ps.paired ? 'Re-pair' : 'Pair';
+      pairBtn.disabled = !window.Controllers || !Controllers.supported;
+      row.querySelector('.unpair').hidden = !ps.paired;
+      row.querySelectorAll('.score-btn, .remove').forEach(function (b) { b.disabled = !canSend; });
+    });
+    var banner = $('pair-banner');
+    if (pairing && team(pairing)) {
+      banner.hidden = false;
+      banner.innerHTML = 'Press any button on the controller for ' + teamLabel(pairing) + '. (<kbd>Esc</kbd> to cancel)';
+    } else {
+      banner.hidden = true;
+    }
+    var sup = $('pad-support');
+    if (!window.Controllers || !Controllers.supported) sup.textContent = 'Controllers are not supported in this browser';
+    else {
+      var n = Controllers.connectedCount();
+      sup.textContent = n ? n + ' controller' + (n === 1 ? '' : 's') + ' detected' : 'No controllers detected yet (press a button on one)';
+    }
+  }
+
+  function fmtScore(n) {
+    return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+  }
+
+  function buildTeamRow(id) {
+    var li = document.createElement('li');
+    li.className = 'team';
+    li.dataset.id = id;
+    li.innerHTML =
+      '<span class="bar"></span>' +
+      '<input class="name" type="text" maxlength="40" aria-label="Team name">' +
+      '<span class="score-box"><button class="btn score-btn minus" type="button" title="Subtract 1 point">−</button>' +
+      '<span class="score">0</span>' +
+      '<button class="btn score-btn plus" type="button" title="Add 1 point">+</button></span>' +
+      '<span class="pad"><span class="pad-name"></span></span>' +
+      '<span class="team-actions">' +
+      '<button class="btn btn-small pair" type="button">Pair</button>' +
+      '<button class="btn btn-small unpair" type="button" title="Forget this controller">Unpair</button>' +
+      '<button class="btn btn-small remove" type="button">Remove</button></span>';
+    var input = li.querySelector('input.name');
+    function commitName() {
+      var t = team(id);
+      if (t && input.value.trim() && input.value.trim() !== t.name) send({ type: 'renameTeam', id: id, name: input.value });
+      else if (t) input.value = t.name;
+    }
+    input.addEventListener('change', commitName);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { input.blur(); }
+      if (e.key === 'Escape') { var t = team(id); if (t) input.value = t.name; input.blur(); }
+    });
+    li.querySelector('.minus').addEventListener('click', function (e) { e.currentTarget.blur(); send({ type: 'adjustScore', id: id, delta: -1 }); });
+    li.querySelector('.plus').addEventListener('click', function (e) { e.currentTarget.blur(); send({ type: 'adjustScore', id: id, delta: 1 }); });
+    li.querySelector('.pair').addEventListener('click', function (e) {
+      e.currentTarget.blur();
+      if (Controllers.pairingTeam() === id) Controllers.cancelPair(); else Controllers.pair(id);
+      render();
+    });
+    li.querySelector('.unpair').addEventListener('click', function (e) {
+      e.currentTarget.blur();
+      Controllers.unpair(id);
+      render();
+    });
+    var removeBtn = li.querySelector('.remove');
+    var removeTimer = null;
+    removeBtn.addEventListener('click', function (e) {
+      e.currentTarget.blur();
+      // Two clicks: removing a team also removes its score.
+      if (removeBtn.dataset.armed) {
+        clearTimeout(removeTimer);
+        send({ type: 'removeTeam', id: id });
+        Controllers.unpair(id);
+        return;
+      }
+      removeBtn.dataset.armed = '1';
+      removeBtn.textContent = 'Really remove?';
+      removeTimer = setTimeout(function () { delete removeBtn.dataset.armed; removeBtn.textContent = 'Remove'; }, 3000);
+    });
+    return li;
+  }
+
+  function flashTeam(teamId) {
+    var row = $('teams').querySelector('[data-id="' + teamId + '"]');
+    if (!row) return;
+    row.classList.add('flash');
+    setTimeout(function () { row.classList.remove('flash'); }, 350);
+  }
+
+  var lastWinner = null;
+  function rumbleOnNewWinner() {
+    var w = state.buzzer.winner;
+    if (w && w !== lastWinner && window.Controllers) Controllers.rumble(w);
+    lastWinner = w;
+  }
+
+  function buzzTeam(teamId, at) {
+    if (!teamId || !team(teamId)) return;
+    flashTeam(teamId);
+    send({ type: 'buzz', teamId: teamId, at: at }).then(function (ack) {
+      // A buzz while closed/locked is a normal no-op, not an error worth a toast.
+      return ack;
+    });
   }
 
   function renderImage(q, stage, canSend) {
@@ -313,6 +506,16 @@
           ' · ' + (pb.status || 'idle') + ' ' + fmt(pb.time);
       }
     }
+    var pvb = $('pv-buzz');
+    var w = team(state.buzzer.winner);
+    var res = state.buzzer.result;
+    if (!standby && w) {
+      pvb.hidden = false; pvb.style.background = w.color; pvb.textContent = w.name + ' buzzed!';
+    } else if (!standby && res && res.kind === 'correct' && team(res.teamId)) {
+      pvb.hidden = false; pvb.style.background = '#1f7a45'; pvb.textContent = '✔ ' + team(res.teamId).name + ' +' + res.points;
+    } else {
+      pvb.hidden = true;
+    }
     var s = $('pv-status');
     if (!connected) { s.textContent = 'Not connected to the server'; s.className = 'status-line small status-error'; }
     else if (!state.displays) { s.textContent = 'No display connected: open /display on the TV'; s.className = 'status-line small status-warn'; }
@@ -349,6 +552,42 @@
   onClick('playfull', function () { send({ type: 'playFull' }); });
   onClick('prev-q', function () { requestSelect(neighbour(-1)); });
   onClick('next-q', function () { requestSelect(neighbour(1)); });
+  onClick('buzz-toggle', function () { send({ type: 'buzzerToggle' }); });
+  onClick('judge-correct', function () { send({ type: 'judge', result: 'correct' }); });
+  onClick('judge-wrong', function () { send({ type: 'judge', result: 'wrong' }); });
+  onClick('buzz-reset', function () { send({ type: 'buzzerReset' }); });
+  $('auto-open').addEventListener('change', function (e) { send({ type: 'setAutoOpenBuzzers', on: e.target.checked }); });
+  $('add-team').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var input = $('team-name');
+    send({ type: 'addTeam', name: input.value });
+    input.value = '';
+  });
+  var resetArmed = null;
+  onClick('reset-scores', function () {
+    var btn = $('reset-scores');
+    if (resetArmed) {
+      clearTimeout(resetArmed); resetArmed = null; btn.textContent = 'Reset scores';
+      send({ type: 'resetScores' });
+      return;
+    }
+    btn.textContent = 'Click again to reset ALL scores';
+    resetArmed = setTimeout(function () { resetArmed = null; btn.textContent = 'Reset scores'; }, 3000);
+  });
+
+  if (window.Controllers) {
+    Controllers.start({
+      onPress: function (teamId, press) {
+        if (teamId) buzzTeam(teamId, press.at);
+      },
+      onPaired: function (teamId) {
+        flashTeam(teamId);
+        render();
+      },
+      onChange: function () { render(); },
+    });
+  }
+
   onClick('reload', function () {
     fetch('/api/questions/reload', { method: 'POST' })
       .then(function (r) { if (!r.ok) throw new Error(); toast('Questions reloaded'); })
@@ -375,8 +614,17 @@
       case 'ArrowUp': if (!e.repeat) requestSelect(neighbour(-1)); break;
       case 'ArrowDown': if (!e.repeat) requestSelect(neighbour(1)); break;
       case 'Escape':
-        if (pendingId) { clearPending(); render(); } else send({ type: 'standby' });
+        if (window.Controllers && Controllers.pairingTeam()) { Controllers.cancelPair(); render(); }
+        else if (pendingId) { clearPending(); render(); } else send({ type: 'standby' });
         break;
+      case 'b': case 'B': send({ type: 'buzzerToggle' }); break;
+      case 'c': case 'C': send({ type: 'judge', result: 'correct' }); break;
+      case 'x': case 'X': send({ type: 'judge', result: 'wrong' }); break;
+      case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': {
+        var t = state && state.teams[Number(key) - 1];
+        if (t) buzzTeam(t.id, Date.now());
+        break;
+      }
       case 'h': case 'H': send({ type: 'toggleHighlights' }); break;
       case 'i': case 'I': send({ type: 'toggleImage' }); break;
       case 'r': case 'R': send({ type: 'replayClip' }); break;

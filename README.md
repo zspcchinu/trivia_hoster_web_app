@@ -144,8 +144,50 @@ from also switching to fullscreen.
 | `R` | Replay the question clip |
 | `P` | Play / pause the video |
 | `F` | Play the full clip |
+| `B` | Open / close the buzzers |
+| `C` / `X` | Judge the team that buzzed: correct / wrong |
+| `1`–`9` | Buzz for team 1–9 by hand (for testing, or when someone shouts the answer) |
 
 If the TV browser is refreshed or loses its connection, it reconnects on its own and shows exactly what it should.
+
+### Teams, scores and controller buzzers
+
+**Teams.** Under **Teams & controllers** on `/control`:
+- Type a name and click **Add team**. You can add as many teams as you like.
+- Click a team's name to rename it.
+- Use **−** / **+** to fix a score by hand.
+- **Remove** and **Reset scores** both need a second click, so a slip can't wipe a score.
+
+Teams and scores are saved, so they survive a restart.
+
+**Pair a controller to each team.** Any game controller that works on Windows or Linux will do: Xbox, Stadia (USB or
+Bluetooth mode), PlayStation, generic USB pads.
+1. Plug in or connect the controller.
+2. Click **Pair** next to the team. The page asks you to *press any button on the controller for that team*.
+3. Press a button on the team's controller. Its name appears on the team's row.
+
+Any button counts as a buzz. Each press briefly lights up the team's row, so every team can check its buzzer
+before the game. Pairings are remembered by this browser. If a controller was unplugged or turned off, use **Re-pair**.
+
+**During a question:**
+1. **Show question** opens the buzzers automatically ("Buzzers open" appears on the TV). Untick
+   *Open buzzers automatically* if you'd rather open them yourself with `B`.
+2. The first team to buzz wins. The TV shows the team's name in its colour with a sound, a playing video pauses,
+   and the winning controller rumbles where supported. `/control` lists everyone who buzzed, in order, with the
+   time gap behind the winner.
+3. Press **Correct** (`C`) to add the question's `points` (1 if the question has none) to that team, or
+   **Wrong** (`X`) to lock that team out and reopen the buzzers for everyone else.
+4. **Reveal answer** closes the buzzers. Moving to another question starts a fresh round.
+
+Things to know about controllers in browsers:
+- A browser only sees a controller **after one of its buttons has been pressed** while the page is open. After you
+  open or refresh `/control`, press a button on each controller once.
+- Controller input only goes to a **visible** page. Keep the `/control` window open on screen, not minimised.
+  It doesn't need to be the active window.
+- Chrome and Edge handle **at most 4 controllers** at a time. For more teams, use the number keys for the extra
+  teams. (Pairing is per controller, so a buzzer box that shows up as one controller with many buttons would count
+  as one team; per-button pairing isn't built yet.)
+- Don't use the Xbox **Guide** button: Windows uses it to open the Game Bar.
 
 ## 5. Writing questions
 

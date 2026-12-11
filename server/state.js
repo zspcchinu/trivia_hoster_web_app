@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
+const { defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams } = require('./teams');
 
 const STAGES = ['standby', 'question', 'answer', 'full'];
 const PLAYBACK_STATUSES = ['idle', 'loading', 'ready', 'playing', 'paused', 'ended', 'error'];
@@ -26,8 +27,11 @@ function defaultState() {
     playback: idlePlayback(),
     displays: 0,
     updatedAt: 0,
-    // Extension point for scoring (teams, scores) in a later version.
-    scores: null,
+    // Teams and scores (see teams.js). Controllers are paired to teams on /control.
+    teams: [],
+    teamSeq: 0,
+    buzzer: defaultBuzzer(),
+    settings: { autoOpenBuzzers: true },
   };
 }
 
@@ -54,12 +58,28 @@ function selectQuestion(state, id) {
     imageShown: false,
     video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
     playback: idlePlayback(id),
+    buzzer: { ...defaultBuzzer(), resultSeq: state.buzzer.resultSeq },
   };
+}
+
+function buzzerUntouched(b) {
+  return !b.winner && !b.order.length && !b.lockedOut.length && !b.result;
+}
+
+/** Pauses a playing video (used when a team buzzes in). */
+function pauseVideo(state) {
+  return state.video.playing ? { ...state, video: bumpVideo(state, { playing: false }) } : state;
 }
 
 function setStage(state, stage, q) {
   if (!stagesFor(q).includes(stage) || stage === state.stage) return state;
   const next = { ...state, stage };
+  // Buzzer: the round starts when the question first appears and ends at the reveal.
+  if (stage === 'question' && state.stage === 'standby' && buzzerUntouched(state.buzzer)) {
+    next.buzzer = startRound(state);
+  } else if (stage === 'answer' || stage === 'full') {
+    next.buzzer = closeRound(state);
+  }
   if (q && q.type === 'video') {
     const from = state.stage;
     if (stage === 'standby') {
@@ -86,6 +106,8 @@ function applyCommand(state, cmd, questions) {
   if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string') return state;
   const q = state.questionId ? questions.get(state.questionId) : null;
   const list = questions.list();
+  const teamResult = applyTeamCommand(state, cmd, q, (s) => (q && q.type === 'video' ? pauseVideo(s) : s));
+  if (teamResult !== undefined) return teamResult;
 
   switch (cmd.type) {
     case 'select': {
@@ -201,7 +223,7 @@ function sanitizeState(raw, questions) {
     position: typeof v.position === 'number' && Number.isFinite(v.position) ? v.position : null,
   };
   s.playback = idlePlayback(s.questionId);
-  s.scores = raw.scores === undefined ? null : raw.scores;
+  Object.assign(s, sanitizeTeams(raw));
   return s;
 }
 

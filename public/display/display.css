@@ -178,3 +178,45 @@ body[data-stage="full"] .prompt { display: none; }
   color: #fff;
 }
 .conn[hidden] { display: none; }
+
+/* ---------- Buzzer ---------- */
+.buzz-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6vh;
+  padding: 3vh 4vw;
+  color: #fff;
+  text-shadow: 0 0.3vmin 1vmin rgba(0, 0, 0, 0.45);
+  transform: translateY(110%);
+  transition: transform 180ms ease-out;
+}
+.buzz-banner.on { transform: none; }
+.buzz-team { font-size: 9vmin; font-weight: 900; letter-spacing: 0.02em; line-height: 1.05; }
+.buzz-sub { font-size: 3.4vmin; font-weight: 700; opacity: 0.92; text-transform: uppercase; letter-spacing: 0.12em; }
+.buzz-banner.correct { background: #1f7a45 !important; }
+.buzz-banner.wrong { background: #8a2323 !important; }
+.buzz-open {
+  position: fixed;
+  left: 1.5vw;
+  bottom: 1.5vh;
+  z-index: 4;
+  padding: 0.6vmin 1.4vmin;
+  border-radius: 1vmin;
+  font-size: 1.8vmin;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ok);
+  border: 0.25vmin solid var(--ok);
+  background: rgba(0, 0, 0, 0.6);
+}
+/* Standby covers buzzer UI too */
+body[data-stage="standby"] .buzz-banner,
+body[data-stage="standby"] .buzz-open { display: none; }

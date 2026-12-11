@@ -55,6 +55,19 @@
         </div>
       </section>
 
+      <section id="buzzer-card" class="card">
+        <h3>Buzzers</h3>
+        <div id="buzz-status" class="buzz-status">Closed</div>
+        <ol id="buzz-order" class="buzz-order"></ol>
+        <div class="buzz-buttons">
+          <button id="buzz-toggle" class="btn" type="button"><span class="key">B</span><span class="label">Open buzzers</span></button>
+          <button id="judge-correct" class="btn btn-ok" type="button"><span class="key">C</span>Correct</button>
+          <button id="judge-wrong" class="btn btn-bad" type="button"><span class="key">X</span>Wrong</button>
+          <button id="buzz-reset" class="btn" type="button" title="Clear the winner and lockouts for this question">Reset round</button>
+        </div>
+        <label class="check"><input type="checkbox" id="auto-open"> Open buzzers automatically when a question is shown</label>
+      </section>
+
       <section id="image-card" class="card" hidden>
         <h3>Image</h3>
         <div class="image-row">
@@ -81,6 +94,22 @@
         <div id="video-status" class="status-line"></div>
         <div id="video-clips" class="muted small"></div>
       </section>
+      <section class="card">
+        <div class="card-head">
+          <h3>Teams &amp; controllers</h3>
+          <span id="pad-support" class="muted small"></span>
+        </div>
+        <div id="pair-banner" class="confirm" hidden></div>
+        <ul id="teams" class="teams"></ul>
+        <form id="add-team" class="add-team" autocomplete="off">
+          <input id="team-name" type="text" maxlength="40" placeholder="New team name">
+          <button class="btn" type="submit">Add team</button>
+        </form>
+        <div class="teams-foot">
+          <span class="muted small">Number keys <kbd>1</kbd>–<kbd>9</kbd> buzz for teams 1–9 (for testing, or when someone shouts).</span>
+          <button id="reset-scores" class="btn btn-small" type="button">Reset scores</button>
+        </div>
+      </section>
     </main>
 
     <!-- Private info + live preview -->
@@ -102,6 +131,7 @@
             <div id="pv-video" class="pv-video" hidden></div>
             <div id="pv-answer" class="pv-answer"></div>
           </div>
+          <div id="pv-buzz" class="pv-buzz" hidden></div>
           <img id="pv-image" class="pv-image" alt="" hidden>
         </div>
         <div id="pv-status" class="status-line small"></div>
@@ -119,6 +149,9 @@
     <span><kbd>R</kbd> replay clip</span>
     <span><kbd>P</kbd> play/pause</span>
     <span><kbd>F</kbd> full clip</span>
+    <span><kbd>B</kbd> buzzers open/close</span>
+    <span><kbd>C</kbd> correct</span>
+    <span><kbd>X</kbd> wrong</span>
   </footer>
 
   <div id="toast" class="toast" hidden></div>
@@ -126,6 +159,8 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/shared/socket-client.js"></script>
   <script src="/shared/highlight.js"></script>
+  <script src="/control/gamepad-core.js"></script>
+  <script src="/control/gamepads.js"></script>
   <script src="/control/control.js"></script>
 </body>
 </html>

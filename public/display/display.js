@@ -55,6 +55,7 @@
     el.imageLayer.classList.toggle('on', showImage);
 
     if (window.DisplayVideo) window.DisplayVideo.update(q, state);
+    renderBuzzer(stage);
 
     fitAll();
   }
@@ -83,6 +84,78 @@
       img.src = next.media.url;
       preloaded.set(next.media.url, img);
     }
+  }
+
+  // ------------------------------------------------------------ buzzer
+
+  var banner = $('buzz-banner');
+  var bannerTeam = banner.querySelector('.buzz-team');
+  var bannerSub = banner.querySelector('.buzz-sub');
+  var lastWinner = null;
+  var lastResultSeq = null;
+  var flashUntil = 0;
+  var flashTimer = null;
+
+  function teamById(id) {
+    return (state.teams || []).find(function (t) { return t.id === id; }) || null;
+  }
+
+  function renderBuzzer(stage) {
+    var b = state.buzzer;
+    if (!b) return;
+    var winner = teamById(b.winner);
+    var res = b.result;
+    var fresh = lastResultSeq === null; // first state after page load: don't replay sounds/flashes
+
+    if (res && res.seq !== lastResultSeq && !fresh) {
+      flashUntil = Date.now() + (res.kind === 'correct' ? 3500 : 1800);
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(function () { renderBuzzer(el.body.dataset.stage); }, flashUntil - Date.now() + 20);
+      tone(res.kind === 'correct' ? 'correct' : 'wrong');
+    }
+    lastResultSeq = b.resultSeq;
+
+    if (winner && winner.id !== lastWinner && !fresh) tone('buzz');
+    lastWinner = winner ? winner.id : null;
+
+    var flashing = res && Date.now() < flashUntil && teamById(res.teamId);
+    banner.classList.remove('correct', 'wrong');
+    if (flashing && !winner) {
+      var t = teamById(res.teamId);
+      bannerTeam.textContent = res.kind === 'correct' ? 'Correct! ' + t.name : 'Wrong: ' + t.name;
+      bannerSub.textContent = res.kind === 'correct' ? '+' + res.points + (res.points === 1 ? ' point' : ' points') : 'others can buzz';
+      banner.classList.add('on', res.kind);
+    } else if (winner) {
+      banner.style.background = winner.color;
+      bannerTeam.textContent = winner.name;
+      bannerSub.textContent = 'buzzed first';
+      banner.classList.add('on');
+    } else {
+      banner.classList.remove('on');
+    }
+    $('buzz-open').hidden = !(b.open && !winner && stage !== 'standby');
+  }
+
+  /** Short synthesized sounds (no audio files needed). Silent until audio is unlocked. */
+  var audioCtx = null;
+  function tone(kind) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    var notes = kind === 'buzz' ? [[880, 0, 0.12], [1175, 0.1, 0.22]]
+      : kind === 'correct' ? [[660, 0, 0.12], [880, 0.12, 0.12], [1320, 0.24, 0.3]]
+      : [[220, 0, 0.35]];
+    var now = audioCtx.currentTime;
+    notes.forEach(function (n) {
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = kind === 'wrong' ? 'sawtooth' : 'square';
+      osc.frequency.value = n[0];
+      gain.gain.setValueAtTime(0.0001, now + n[1]);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + n[1] + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n[1] + n[2]);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now + n[1]);
+      osc.stop(now + n[1] + n[2] + 0.02);
+    });
   }
 
   // ------------------------------------------------------- text fitting
@@ -127,7 +200,7 @@
       if (!Ctx) return false;
       var ctx = new Ctx();
       var ok = ctx.state === 'running';
-      ctx.close();
+      if (ok) audioCtx = ctx; else ctx.close();
       return ok;
     } catch (e) {
       return false;
@@ -138,12 +211,13 @@
     try {
       var Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx) {
-        var ctx = new Ctx();
+        var ctx = audioCtx || new Ctx();
         var src = ctx.createBufferSource();
         src.buffer = ctx.createBuffer(1, 1, 22050);
         src.connect(ctx.destination);
         src.start(0);
         ctx.resume();
+        audioCtx = ctx; // reused for buzzer sounds
       }
     } catch (e) { /* ignore */ }
     if (window.DisplayVideo) window.DisplayVideo.unlock();

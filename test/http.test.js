@@ -96,7 +96,12 @@ test('PORT env var is respected by the CLI entry point', async (t) => {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  t.after(() => { child.kill(); fx.cleanup(); });
+  t.after(async () => {
+    const exited = new Promise((r) => (child.exitCode !== null ? r() : child.once('exit', r)));
+    child.kill();
+    await exited;
+    fx.cleanup();
+  });
 
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('server did not start')), 10000);

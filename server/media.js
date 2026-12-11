@@ -69,7 +69,12 @@ function createThumbnailer({ mediaDir, cacheDir, log = console }) {
     }
   }
 
-  return { thumbnail, warm };
+  /** Resolves when no thumbnail is being generated (used on shutdown). */
+  async function drain() {
+    while (inflight.size) await Promise.allSettled([...inflight.values()]);
+  }
+
+  return { thumbnail, warm, drain };
 }
 
 function mountMedia(app, { mediaDir, thumbnailer }) {

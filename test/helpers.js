@@ -62,7 +62,8 @@ function makeFixture({ questions = sampleQuestions(), files } = {}) {
     stateFile: path.join(root, 'state', 'state.json'),
     cacheDir: path.join(root, 'cache'),
     cleanup() {
-      fs.rmSync(root, { recursive: true, force: true });
+      // Windows can briefly hold files open after a close; retry instead of failing.
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     },
   };
 }

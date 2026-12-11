@@ -1,0 +1,65 @@
+'use strict';
+
+// Socket.IO protocol
+//   client -> server
+//     handshake auth: { role: 'display' | 'control' }
+//     'cmd'      (control only) { type, ... } with optional ack callback
+//     'playback' (display only) { questionId, cmdSeq, mode, status, time, duration, error }
+//   server -> client
+//     'questions' full question payload (on connect and whenever questions.json changes)
+//     'state'     full state snapshot   (on connect and after every change)
+//
+// Every connect (including an automatic reconnect) gets the full snapshot, so a refreshed
+// TV page renders the current game immediately.
+
+const ROLES = new Set(['display', 'control']);
+const DISPLAY_ROOM = 'displays';
+
+function attachSockets(io, { state, questions, log = console }) {
+  const displayCount = () => {
+    const room = io.of('/').adapter.rooms.get(DISPLAY_ROOM);
+    return room ? room.size : 0;
+  };
+
+  io.on('connection', (socket) => {
+    const auth = socket.handshake.auth || {};
+    const role = ROLES.has(auth.role) ? auth.role : 'viewer';
+
+    if (role === 'display') {
+      socket.join(DISPLAY_ROOM);
+      state.setDisplays(displayCount());
+    }
+
+    socket.emit('questions', questions.toJSON());
+    socket.emit('state', state.get());
+
+    socket.on('cmd', (cmd, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      if (role !== 'control') return reply({ ok: false, error: 'only the control page can send commands' });
+      try {
+        const changed = state.dispatch(cmd);
+        reply({ ok: true, changed });
+      } catch (err) {
+        log.error('command failed', cmd, err);
+        reply({ ok: false, error: err.message });
+      }
+    });
+
+    socket.on('playback', (report) => {
+      if (role !== 'display') return;
+      state.reportPlayback(report);
+    });
+
+    socket.on('disconnect', () => {
+      if (role === 'display') state.setDisplays(displayCount());
+    });
+  });
+
+  state.on('change', (s) => io.emit('state', s));
+  questions.on('change', () => {
+    io.emit('questions', questions.toJSON());
+    state.revalidate();
+  });
+}
+
+module.exports = { attachSockets };

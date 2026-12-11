@@ -6,6 +6,8 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { QuestionStore } = require('./questions');
 const { createThumbnailer, mountMedia } = require('./media');
+const { StateStore } = require('./state');
+const { attachSockets } = require('./sockets');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -52,6 +54,10 @@ async function createServer(options = {}) {
   thumbnailer.warm(questions.list());
   if (cfg.watch) questions.watch();
 
+  const state = new StateStore({ file: cfg.stateFile, questions, log });
+  state.load();
+  attachSockets(io, { state, questions, log });
+
   const page = (name) => (req, res) =>
     res.sendFile(path.join(cfg.publicDir, name, 'index.html'));
 
@@ -60,6 +66,7 @@ async function createServer(options = {}) {
   app.get('/control', page('control'));
   app.get('/api/health', (req, res) => res.json({ ok: true }));
   app.get('/api/questions', (req, res) => res.json(questions.toJSON()));
+  app.get('/api/state', (req, res) => res.json(state.get()));
   // Re-checks media files (e.g. after copying videos into media/) without a restart.
   app.post('/api/questions/reload', (req, res) => {
     questions.load();
@@ -67,10 +74,6 @@ async function createServer(options = {}) {
   });
   mountMedia(app, { mediaDir: cfg.mediaDir, thumbnailer });
   app.use(express.static(cfg.publicDir, { index: false, redirect: false }));
-
-  io.on('connection', (socket) => {
-    socket.emit('hello', { role: socket.handshake.auth && socket.handshake.auth.role });
-  });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -81,12 +84,14 @@ async function createServer(options = {}) {
 
   async function close() {
     questions.unwatch();
-    io.close();
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(() => resolve()));
+    state.flush();
+    const closed = new Promise((resolve) => io.close(() => resolve())); // also closes the HTTP server
+    server.closeAllConnections(); // drop idle keep-alive connections so close() can finish
+    await closed;
+    await thumbnailer.drain();
   }
 
-  return { app, io, server, port, url, close, questions };
+  return { app, io, server, port, url, close, questions, state };
 }
 
 module.exports = { createServer, defaultConfig, parsePort };

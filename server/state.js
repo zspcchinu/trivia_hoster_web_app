@@ -1,0 +1,305 @@
+'use strict';
+
+// Game state: a pure reducer (applyCommand) plus a store that persists to a small JSON
+// file and emits 'change'. The server is the single source of truth; clients only send
+// commands and render the snapshots they receive.
+
+const fs = require('fs');
+const path = require('path');
+const { EventEmitter } = require('events');
+
+const STAGES = ['standby', 'question', 'answer', 'full'];
+const PLAYBACK_STATUSES = ['idle', 'loading', 'ready', 'playing', 'paused', 'ended', 'error'];
+
+function defaultState() {
+  return {
+    version: 1,
+    questionId: null,
+    stage: 'standby',
+    highlights: false,
+    imageShown: false,
+    // Video command for the display. cmdSeq increases on every new command so a display
+    // acts on it exactly once; mode/playing/position let a freshly loaded display restore
+    // what should be on screen.
+    video: { mode: 'question', playing: false, cmdSeq: 0, position: null },
+    // Last playback report from the display (for /control).
+    playback: idlePlayback(),
+    displays: 0,
+    updatedAt: 0,
+    // Extension point for scoring (teams, scores) in a later version.
+    scores: null,
+  };
+}
+
+function idlePlayback(questionId = null) {
+  return { status: 'idle', time: 0, duration: null, error: null, questionId, mode: null };
+}
+
+/** Stages available for a question, in order. "full" only exists for video questions. */
+function stagesFor(q) {
+  if (!q) return ['standby'];
+  return q.type === 'video' ? STAGES : STAGES.slice(0, 3);
+}
+
+function bumpVideo(state, changes) {
+  return { ...state.video, ...changes, cmdSeq: state.video.cmdSeq + 1 };
+}
+
+function selectQuestion(state, id) {
+  return {
+    ...state,
+    questionId: id,
+    stage: 'standby',
+    highlights: false,
+    imageShown: false,
+    video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
+    playback: idlePlayback(id),
+  };
+}
+
+function setStage(state, stage, q) {
+  if (!stagesFor(q).includes(stage) || stage === state.stage) return state;
+  const next = { ...state, stage };
+  if (q && q.type === 'video') {
+    const from = state.stage;
+    if (stage === 'standby') {
+      if (state.video.playing) next.video = bumpVideo(state, { playing: false });
+    } else if (stage === 'question' && from === 'standby') {
+      // Showing the question starts its clip from the beginning.
+      next.video = bumpVideo(state, { mode: 'question', playing: true, position: null });
+    } else if (stage === 'full') {
+      next.video = bumpVideo(state, { mode: 'full', playing: true, position: null });
+    } else if (from === 'full') {
+      // Leaving the full clip (back to answer/question) pauses it.
+      if (state.video.playing) next.video = bumpVideo(state, { playing: false });
+    }
+  }
+  return next;
+}
+
+/**
+ * Pure state transition. Returns the SAME object when nothing changes, so callers can
+ * skip broadcasting. Never throws on bad input.
+ *   questions: { get(id), list() }
+ */
+function applyCommand(state, cmd, questions) {
+  if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string') return state;
+  const q = state.questionId ? questions.get(state.questionId) : null;
+  const list = questions.list();
+
+  switch (cmd.type) {
+    case 'select': {
+      if (!questions.get(cmd.id) || cmd.id === state.questionId) return state;
+      return selectQuestion(state, cmd.id);
+    }
+    case 'nextQuestion':
+    case 'prevQuestion': {
+      if (!list.length) return state;
+      const idx = list.findIndex((x) => x.id === state.questionId);
+      let target;
+      if (idx === -1) target = cmd.type === 'nextQuestion' ? 0 : list.length - 1;
+      else target = idx + (cmd.type === 'nextQuestion' ? 1 : -1);
+      if (target < 0 || target >= list.length) return state;
+      return selectQuestion(state, list[target].id);
+    }
+    case 'stage':
+      return setStage(state, cmd.stage, q);
+    case 'standby':
+      return setStage(state, 'standby', q);
+    case 'nextStage':
+    case 'prevStage': {
+      const stages = stagesFor(q);
+      const i = stages.indexOf(state.stage);
+      const j = i + (cmd.type === 'nextStage' ? 1 : -1);
+      if (i === -1 || j < 0 || j >= stages.length) return state;
+      return setStage(state, stages[j], q);
+    }
+    case 'setHighlights': {
+      const on = !!cmd.on;
+      return on === state.highlights ? state : { ...state, highlights: on };
+    }
+    case 'toggleHighlights':
+      return { ...state, highlights: !state.highlights };
+    case 'showImage':
+    case 'hideImage':
+    case 'toggleImage': {
+      if (!q || q.type !== 'image') return state;
+      const on = cmd.type === 'showImage' ? true : cmd.type === 'hideImage' ? false : !state.imageShown;
+      if (on === state.imageShown) return state;
+      const next = { ...state, imageShown: on };
+      // Showing the image while on standby brings the question up.
+      if (on && state.stage === 'standby') next.stage = 'question';
+      return next;
+    }
+    case 'replayClip': {
+      if (!q || q.type !== 'video') return state;
+      const next = { ...state, video: bumpVideo(state, { mode: 'question', playing: true, position: null }) };
+      if (state.stage === 'standby' || state.stage === 'full') next.stage = state.stage === 'full' ? 'answer' : 'question';
+      return next;
+    }
+    case 'playPause': {
+      if (!q || q.type !== 'video' || state.stage === 'standby') return state;
+      return { ...state, video: bumpVideo(state, { playing: !state.video.playing }) };
+    }
+    case 'playFull': {
+      // Only after the answer has been revealed.
+      if (!q || q.type !== 'video' || (state.stage !== 'answer' && state.stage !== 'full')) return state;
+      return {
+        ...state,
+        stage: 'full',
+        video: bumpVideo(state, { mode: 'full', playing: true, position: null }),
+      };
+    }
+    default:
+      return state;
+  }
+}
+
+/**
+ * Applies a playback report from the display. Reports for another question or an older
+ * command are ignored. Ending/pausing on the display clears `playing` WITHOUT a new
+ * cmdSeq (it's a report, not a command).
+ */
+function applyPlayback(state, report) {
+  if (!report || typeof report !== 'object') return state;
+  if (report.questionId !== state.questionId) return state;
+  const status = PLAYBACK_STATUSES.includes(report.status) ? report.status : 'idle';
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const playback = {
+    status,
+    time: num(report.time) || 0,
+    duration: num(report.duration),
+    error: typeof report.error === 'string' ? report.error.slice(0, 300) : null,
+    questionId: state.questionId,
+    mode: report.mode === 'full' || report.mode === 'question' ? report.mode : null,
+  };
+  const next = { ...state, playback };
+  if (report.cmdSeq === state.video.cmdSeq) {
+    const video = { ...state.video, position: playback.time };
+    if (status === 'ended' || status === 'paused' || status === 'error') video.playing = false;
+    next.video = video;
+  }
+  return next;
+}
+
+/** Repairs a loaded state object so a corrupt or old file can't break anything. */
+function sanitizeState(raw, questions) {
+  const base = defaultState();
+  if (!raw || typeof raw !== 'object') return base;
+  const s = { ...base };
+  if (typeof raw.questionId === 'string' && questions.get(raw.questionId)) s.questionId = raw.questionId;
+  const q = s.questionId ? questions.get(s.questionId) : null;
+  if (stagesFor(q).includes(raw.stage)) s.stage = raw.stage;
+  s.highlights = raw.highlights === true;
+  s.imageShown = raw.imageShown === true && !!q && q.type === 'image';
+  const v = raw.video && typeof raw.video === 'object' ? raw.video : {};
+  s.video = {
+    mode: v.mode === 'full' ? 'full' : 'question',
+    // After a restart nothing is playing; the display restores the paused frame.
+    playing: false,
+    cmdSeq: Number.isInteger(v.cmdSeq) && v.cmdSeq >= 0 ? v.cmdSeq : 0,
+    position: typeof v.position === 'number' && Number.isFinite(v.position) ? v.position : null,
+  };
+  s.playback = idlePlayback(s.questionId);
+  s.scores = raw.scores === undefined ? null : raw.scores;
+  return s;
+}
+
+class StateStore extends EventEmitter {
+  constructor({ file, questions, log = console, saveDelayMs = 150 }) {
+    super();
+    this.file = file;
+    this.questions = questions;
+    this.log = log;
+    this.saveDelayMs = saveDelayMs;
+    this.state = defaultState();
+    this._timer = null;
+  }
+
+  load() {
+    let raw = null;
+    try {
+      raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    } catch (err) {
+      if (err.code !== 'ENOENT') this.log.warn(`Ignoring unreadable state file (${err.message}); starting fresh`);
+    }
+    this.state = sanitizeState(raw, this.questions);
+    return this.state;
+  }
+
+  get() {
+    return this.state;
+  }
+
+  _set(next) {
+    if (next === this.state) return false;
+    this.state = { ...next, updatedAt: Date.now() };
+    this._scheduleSave();
+    this.emit('change', this.state);
+    return true;
+  }
+
+  dispatch(cmd) {
+    return this._set(applyCommand(this.state, cmd, this.questions));
+  }
+
+  reportPlayback(report) {
+    return this._set(applyPlayback(this.state, report));
+  }
+
+  setDisplays(count) {
+    if (count === this.state.displays) return false;
+    this.state = { ...this.state, displays: count };
+    this.emit('change', this.state);
+    return true;
+  }
+
+  /** Called when questions.json changes: drop a selection that no longer exists. */
+  revalidate() {
+    const s = this.state;
+    if (s.questionId && !this.questions.get(s.questionId)) {
+      return this._set({ ...defaultState(), displays: s.displays, video: { ...s.video, cmdSeq: s.video.cmdSeq + 1, playing: false, position: null } });
+    }
+    // Question may have changed type; keep stage valid.
+    const q = s.questionId ? this.questions.get(s.questionId) : null;
+    if (!stagesFor(q).includes(s.stage)) return this._set({ ...s, stage: 'standby' });
+    return false;
+  }
+
+  _scheduleSave() {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this.flush(), this.saveDelayMs);
+  }
+
+  /** Writes the state file now (atomic: write temp file, then rename over). */
+  flush() {
+    clearTimeout(this._timer);
+    this._timer = null;
+    const { displays, playback, ...persisted } = this.state;
+    const data = JSON.stringify(persisted, null, 2) + '\n';
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      const tmp = `${this.file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, data);
+      try {
+        fs.renameSync(tmp, this.file);
+      } catch (err) {
+        // Windows can refuse the rename if another process (e.g. antivirus) has the file open.
+        fs.writeFileSync(this.file, data);
+        fs.rmSync(tmp, { force: true });
+      }
+    } catch (err) {
+      this.log.warn(`Could not save state: ${err.message}`);
+    }
+  }
+}
+
+module.exports = {
+  STAGES,
+  defaultState,
+  stagesFor,
+  applyCommand,
+  applyPlayback,
+  sanitizeState,
+  StateStore,
+};

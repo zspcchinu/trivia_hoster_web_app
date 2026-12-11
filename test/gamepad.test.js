@@ -57,6 +57,47 @@ test('pairing: one pad per team, re-pairing moves it', () => {
 
 test('controller names are shortened for display', () => {
   assert.strictEqual(G.shortName(XBOX), 'Xbox 360 Controller');
-  assert.strictEqual(G.shortName(STADIA), 'Stadia Controller rev. A');
+  assert.strictEqual(G.shortName(STADIA), 'Stadia Controller');
   assert.strictEqual(G.shortName(''), 'Controller');
+});
+
+test('vendor and product ids are read from Chrome and Firefox ids', () => {
+  assert.deepStrictEqual(G.parseIds(STADIA), { vendor: '18d1', product: '9400' });
+  assert.deepStrictEqual(G.parseIds('18d1-9400-Stadia Controller'), { vendor: '18d1', product: '9400' });
+  assert.deepStrictEqual(G.parseIds('Unknown Gamepad (Vendor: 2dc8 Product: 310a)'), { vendor: '2dc8', product: '310a' });
+  assert.deepStrictEqual(G.parseIds('45e-b13-Xbox Wireless Controller'), { vendor: '045e', product: '0b13' });
+  assert.deepStrictEqual(G.parseIds(XBOX), { vendor: null, product: null });
+});
+
+test('unknown or generic names are replaced using the vendor/product ids', () => {
+  assert.strictEqual(G.shortName('Unknown Device (Vendor: 18d1 Product: 9400)'), 'Stadia Controller');
+  assert.strictEqual(G.shortName('Unknown Gamepad (STANDARD GAMEPAD Vendor: 18d1 Product: 9400)'), 'Stadia Controller');
+  assert.strictEqual(G.shortName('18d1-9400-Unknown'), 'Stadia Controller');
+  assert.strictEqual(G.shortName('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'PlayStation Controller');
+  assert.strictEqual(G.shortName('Unknown Gamepad (Vendor: 2dc8 Product: 310a)'), '8BitDo Controller');
+  // A real name from the browser is kept.
+  assert.strictEqual(G.shortName('8BitDo Ultimate 2C (STANDARD GAMEPAD Vendor: 2dc8 Product: 310a)'), '8BitDo Ultimate 2C');
+  // Unknown vendor with a generic name stays generic.
+  assert.strictEqual(G.shortName('Unknown Gamepad (Vendor: abcd Product: 0001)'), 'Unknown Gamepad');
+});
+
+test('rumble support is detected from the vibration actuator', () => {
+  const play = () => Promise.resolve('complete');
+  assert.strictEqual(G.canRumble({ vibrationActuator: null }), false);
+  assert.strictEqual(G.canRumble({}), false);
+  assert.strictEqual(G.canRumble(null), false);
+  assert.strictEqual(G.canRumble({ vibrationActuator: { type: 'dual-rumble', playEffect: play } }), true);
+  assert.strictEqual(G.canRumble({ vibrationActuator: { effects: ['dual-rumble', 'trigger-rumble'], playEffect: play } }), true);
+  assert.strictEqual(G.canRumble({ vibrationActuator: { effects: [], playEffect: play } }), false);
+});
+
+test('describePad reports what the diagnostics panel shows', () => {
+  const d = G.describePad({
+    index: 1, id: 'Unknown Device (STANDARD GAMEPAD Vendor: 18d1 Product: 9400)', mapping: 'standard',
+    buttons: new Array(17), axes: [0, 0, 0, 0], vibrationActuator: null,
+  });
+  assert.deepStrictEqual(d, {
+    index: 1, id: 'Unknown Device (STANDARD GAMEPAD Vendor: 18d1 Product: 9400)', name: 'Stadia Controller',
+    vendor: '18d1', product: '9400', mapping: 'standard', buttons: 17, axes: 4, rumble: false,
+  });
 });

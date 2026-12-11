@@ -28,6 +28,18 @@
     return pads().filter(function (p) { return p && p.connected !== false; });
   }
 
+  function padFor(m) {
+    return connectedPads().find(function (p) { return p.index === m.index && p.id === m.id; }) || null;
+  }
+
+  function rumblePad(pad) {
+    if (!pad || !GamepadCore.canRumble(pad)) return;
+    try {
+      var p = pad.vibrationActuator.playEffect('dual-rumble', { duration: 250, strongMagnitude: 1, weakMagnitude: 1 });
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+
   function loop() {
     var list = pads();
     var presses = tracker.update(list, performance.timeOrigin || 0, Date.now());
@@ -73,23 +85,33 @@
       var next = GamepadCore.prune(mapping, teamIds);
       if (Object.keys(next).length !== Object.keys(mapping).length) { mapping = next; save(); }
     },
-    /** { paired, connected, name } for a team. */
+    /** { paired, connected, name, rumble } for a team. rumble is null until the pad is seen. */
     status: function (teamId) {
       var m = mapping[teamId];
-      if (!m) return { paired: false, connected: false, name: null };
-      var live = connectedPads().some(function (p) { return p.index === m.index && p.id === m.id; });
-      return { paired: true, connected: live, name: GamepadCore.shortName(m.id) };
+      if (!m) return { paired: false, connected: false, name: null, rumble: null };
+      var pad = padFor(m);
+      return {
+        paired: true, connected: !!pad, name: GamepadCore.shortName(m.id),
+        rumble: pad ? GamepadCore.canRumble(pad) : null,
+      };
     },
     connectedCount: function () { return connectedPads().length; },
+    /** What the browser reports for each connected pad, plus which team it is paired to. */
+    details: function () {
+      return connectedPads().map(function (p) {
+        var d = GamepadCore.describePad(p);
+        d.teamId = GamepadCore.teamFor(mapping, { index: p.index, id: p.id });
+        return d;
+      });
+    },
     /** Short rumble on a team's controller (Chrome/Edge; ignored where unsupported). */
     rumble: function (teamId) {
       var m = mapping[teamId];
-      if (!m) return;
-      var pad = connectedPads().find(function (p) { return p.index === m.index && p.id === m.id; });
-      var act = pad && pad.vibrationActuator;
-      if (act && act.playEffect) {
-        act.playEffect('dual-rumble', { duration: 250, strongMagnitude: 1, weakMagnitude: 1 }).catch(function () {});
-      }
+      if (m) rumblePad(padFor(m));
+    },
+    /** Rumble whatever pad is in a browser slot (the "Test rumble" button). */
+    rumbleSlot: function (index) {
+      rumblePad(connectedPads().find(function (p) { return p.index === index; }));
     },
   };
 })();

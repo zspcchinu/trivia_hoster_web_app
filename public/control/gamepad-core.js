@@ -86,12 +86,80 @@
     return next;
   }
 
-  /** Friendlier name for common controllers ("Xbox 360 Controller (XInput STANDARD GAMEPAD)" -> "Xbox 360 Controller"). */
+  // Exact USB vendor:product matches; these always win over what the browser calls the device.
+  var KNOWN_DEVICES = {
+    '18d1:9400': 'Stadia Controller',
+  };
+  // Vendor-only fallbacks, used when the browser gives a generic or "unknown" name.
+  var KNOWN_VENDORS = {
+    '045e': 'Xbox Controller',
+    '054c': 'PlayStation Controller',
+    '057e': 'Nintendo Controller',
+    '2dc8': '8BitDo Controller',
+    '1949': 'Amazon Luna Controller',
+    '0171': 'Amazon Luna Controller',
+    '18d1': 'Google Controller',
+    '28de': 'Steam Controller',
+    '046d': 'Logitech Controller',
+    '0e6f': 'PDP Controller',
+    '0f0d': 'Hori Controller',
+    '24c6': 'PowerA Controller',
+    '20d6': 'PowerA Controller',
+  };
+  var GENERIC_NAME = /^(unknown( (device|gamepad|controller))?|gamepad|controller|joystick|usb (gamepad|joystick)|wireless controller|bluetooth (gamepad|controller)|hid[- ]compliant game controller)$/i;
+
+  /** USB vendor/product ids from a gamepad id string, lower-case hex, or nulls.
+   * Chrome/Edge: "Name (STANDARD GAMEPAD Vendor: 18d1 Product: 9400)". Firefox: "18d1-9400-Name". */
+  function parseIds(id) {
+    var s = String(id || '');
+    var m = /Vendor:\s*([0-9a-f]{1,4})\b.*?Product:\s*([0-9a-f]{1,4})\b/i.exec(s);
+    if (!m) m = /^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i.exec(s);
+    if (!m) return { vendor: null, product: null };
+    function pad4(h) { return ('0000' + h.toLowerCase()).slice(-4); }
+    return { vendor: pad4(m[1]), product: pad4(m[2]) };
+  }
+
+  /** Friendlier name ("Xbox 360 Controller (XInput STANDARD GAMEPAD)" -> "Xbox 360 Controller";
+   * "Unknown Device (Vendor: 18d1 Product: 9400)" -> "Stadia Controller"). */
   function shortName(id) {
-    var s = String(id || 'Controller').replace(/\s*\((STANDARD GAMEPAD|XInput)[^)]*\)\s*/gi, ' ')
+    var ids = parseIds(id);
+    var key = ids.vendor ? ids.vendor + ':' + ids.product : null;
+    if (key && KNOWN_DEVICES[key]) return KNOWN_DEVICES[key];
+    var s = String(id || '')
+      .replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '')
+      .replace(/\s*\((STANDARD GAMEPAD|XInput)[^)]*\)\s*/gi, ' ')
       .replace(/\s*\(?\s*Vendor:.*$/i, '').replace(/\s+/g, ' ').trim();
+    if ((!s || GENERIC_NAME.test(s)) && ids.vendor && KNOWN_VENDORS[ids.vendor]) return KNOWN_VENDORS[ids.vendor];
     return s || 'Controller';
   }
 
-  return { createTracker: createTracker, assign: assign, teamFor: teamFor, prune: prune, shortName: shortName };
+  /** True if the browser offers rumble for this pad (Chrome/Edge only do so for devices they recognise). */
+  function canRumble(pad) {
+    var act = pad && pad.vibrationActuator;
+    if (!act || typeof act.playEffect !== 'function') return false;
+    if (act.effects && typeof act.effects.indexOf === 'function') return act.effects.indexOf('dual-rumble') !== -1;
+    if (act.type && act.type !== 'dual-rumble') return false;
+    return true;
+  }
+
+  /** What the browser reports about one pad, for the diagnostics panel. */
+  function describePad(pad) {
+    var ids = parseIds(pad && pad.id);
+    return {
+      index: pad ? pad.index : null,
+      id: pad ? String(pad.id || '') : '',
+      name: shortName(pad && pad.id),
+      vendor: ids.vendor,
+      product: ids.product,
+      mapping: (pad && pad.mapping) || '',
+      buttons: pad && pad.buttons ? pad.buttons.length : 0,
+      axes: pad && pad.axes ? pad.axes.length : 0,
+      rumble: canRumble(pad),
+    };
+  }
+
+  return {
+    createTracker: createTracker, assign: assign, teamFor: teamFor, prune: prune,
+    shortName: shortName, parseIds: parseIds, canRumble: canRumble, describePad: describePad,
+  };
 });

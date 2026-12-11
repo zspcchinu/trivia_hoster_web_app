@@ -306,7 +306,9 @@
       else { padEl.textContent = '🎮 ' + ps.name + ': press a button'; padEl.className = 'pad-name pad-warn'; }
       padEl.title = ps.paired && !ps.connected
         ? 'Not seen yet. Browsers only see a controller after one of its buttons is pressed. If it was unplugged, pair it again.'
-        : '';
+        : ps.paired ? ps.name : '';
+      var noRumble = row.querySelector('.no-rumble');
+      noRumble.hidden = !(ps.connected && ps.rumble === false);
       var pairBtn = row.querySelector('.pair');
       pairBtn.textContent = pairing === t.id ? 'Cancel' : ps.paired ? 'Re-pair' : 'Pair';
       pairBtn.disabled = !window.Controllers || !Controllers.supported;
@@ -326,6 +328,52 @@
       var n = Controllers.connectedCount();
       sup.textContent = n ? n + ' controller' + (n === 1 ? '' : 's') + ' detected' : 'No controllers detected yet (press a button on one)';
     }
+    renderPadDetails();
+  }
+
+  function renderPadDetails() {
+    var box = $('pad-details');
+    var list = window.Controllers && Controllers.supported ? Controllers.details() : [];
+    var sig = JSON.stringify(list) + '|' + state.teams.map(function (t) { return t.id + t.name; }).join(',');
+    if (sig === box.dataset.sig) return;
+    box.dataset.sig = sig;
+    var rows = $('pad-details-rows');
+    rows.innerHTML = '';
+    if (!list.length) {
+      rows.innerHTML = '<tr><td colspan="7" class="muted">No controllers detected yet (press a button on one)</td></tr>';
+    }
+    list.forEach(function (d) {
+      var tr = document.createElement('tr');
+      var cells = [
+        String(d.index),
+        d.name,
+        d.vendor ? d.vendor + ':' + d.product : '–',
+        d.mapping === 'standard' ? 'standard' : (d.mapping || 'non-standard'),
+        d.rumble ? 'yes' : 'no',
+        d.teamId ? teamLabel(d.teamId) : '–',
+      ];
+      cells.forEach(function (text, i) {
+        var td = document.createElement('td');
+        if (i === 5) td.innerHTML = text; // teamLabel is escaped markup
+        else td.textContent = text;
+        if (i === 4) td.className = d.rumble ? 'pad-ok' : 'pad-warn';
+        tr.appendChild(td);
+      });
+      var td = document.createElement('td');
+      if (d.rumble) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-small test-rumble';
+        b.textContent = 'Test rumble';
+        b.dataset.index = d.index;
+        td.appendChild(b);
+      }
+      tr.appendChild(td);
+      rows.appendChild(tr);
+    });
+    $('pad-raw').textContent = list.length
+      ? list.map(function (d) { return d.index + ': ' + d.id + '  [' + d.buttons + ' buttons, ' + d.axes + ' axes]'; }).join('\n')
+      : '(none)';
   }
 
   function fmtScore(n) {
@@ -342,7 +390,8 @@
       '<span class="score-box" title="Score. Use − / + to correct it by hand"><button class="btn score-btn minus" type="button" title="Subtract 1 point">−</button>' +
       '<span class="score">0</span>' +
       '<button class="btn score-btn plus" type="button" title="Add 1 point">+</button></span>' +
-      '<span class="pad"><span class="pad-name"></span></span>' +
+      '<span class="pad"><span class="pad-name"></span>' +
+      '<span class="no-rumble" hidden title="This browser does not offer rumble for this controller, so it will not vibrate when this team buzzes first. Try a USB cable instead of Bluetooth. See Controller details below.">no rumble</span></span>' +
       '<span class="team-actions">' +
       '<button class="btn btn-small pair" type="button">Pair</button>' +
       '<button class="btn btn-small unpair" type="button" title="Forget this controller">Unpair</button>' +
@@ -582,6 +631,11 @@
     }
     btn.textContent = 'Click again to reset ALL scores';
     resetArmed = setTimeout(function () { resetArmed = null; btn.textContent = 'Reset scores'; }, 3000);
+  });
+
+  $('pad-details-rows').addEventListener('click', function (e) {
+    var b = e.target.closest('.test-rumble');
+    if (b && window.Controllers) { b.blur(); Controllers.rumbleSlot(Number(b.dataset.index)); }
   });
 
   if (window.Controllers) {

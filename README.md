@@ -188,6 +188,10 @@ Things to know about controllers in browsers:
   teams. (Pairing is per controller, so a buzzer box that shows up as one controller with many buttons would count
   as one team; per-button pairing isn't built yet.)
 - Don't use the Xbox **Guide** button: Windows uses it to open the Game Bar.
+- **Rumble** only works for controllers the browser recognises. A team whose controller can't rumble shows a
+  **no rumble** tag. Its buzzes still work. This happens with the Stadia controller over Bluetooth, for example; a
+  USB cable may help. Open **Controller details** at the bottom of the Teams card to see what the browser reports
+  for each controller (name, vendor:product ids, layout, rumble). Use **Test rumble** there to try it.
 
 ## 5. Writing questions
 

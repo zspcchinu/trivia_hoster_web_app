@@ -388,6 +388,23 @@ kbd {
 }
 .add-team input:focus { outline: none; border-color: var(--stage-on); }
 .teams-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pad { min-width: 0; }
+.pad .pad-name { flex: 0 1 auto; min-width: 0; }
+.no-rumble {
+  flex: none; font-size: 11px; color: var(--warn); border: 1px solid currentColor;
+  border-radius: 999px; padding: 1px 7px; cursor: help;
+}
+.pad-details { margin-top: 12px; border-top: 1px solid #2a2e36; padding-top: 10px; }
+.pad-details summary { cursor: pointer; font-weight: 600; color: var(--muted, #9aa0a6); }
+.pad-details p { margin: 8px 0; }
+.pad-details table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pad-details th, .pad-details td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #2a2e36; }
+.pad-details th { font-weight: 600; color: var(--muted, #9aa0a6); }
+.pad-raw-label { margin-top: 8px; }
+.pad-raw {
+  margin: 4px 0 0; padding: 8px; background: #111318; border-radius: 6px; font-size: 12px;
+  white-space: pre-wrap; word-break: break-all; user-select: all;
+}
 
 /* preview buzz banner */
 .pv-buzz {

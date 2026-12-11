@@ -113,6 +113,17 @@
           <span class="muted small">Number keys <kbd>1</kbd>–<kbd>9</kbd> buzz for teams 1–9 (for testing, or when someone shouts).</span>
           <button id="reset-scores" class="btn btn-small" type="button">Reset scores</button>
         </div>
+        <details id="pad-details" class="pad-details">
+          <summary>Controller details</summary>
+          <p class="muted small">What this browser reports for each connected controller. Rumble only works when the
+            browser recognises the controller; if it says "no", try a USB cable instead of Bluetooth.</p>
+          <table>
+            <thead><tr><th>Slot</th><th>Name</th><th>Vendor:Product</th><th>Layout</th><th>Rumble</th><th>Team</th><th></th></tr></thead>
+            <tbody id="pad-details-rows"></tbody>
+          </table>
+          <div class="muted small pad-raw-label">Raw browser ids:</div>
+          <pre id="pad-raw" class="pad-raw"></pre>
+        </details>
       </section>
     </main>
 

@@ -65,6 +65,19 @@
       "imageFile": "samples/hexagon.svg"
     },
     {
+      "id": "grid-lighthouse",
+      "type": "grid",
+      "category": "Picture reveal",
+      "points": 9,
+      "minPoints": 1,
+      "pointsPerTile": 1,
+      "grid": [3, 3],
+      "prompt": "What is hidden under the tiles?",
+      "answer": "A lighthouse",
+      "hostNotes": "Uncover the sea and sky first; the red and white stripes give it away.",
+      "imageFile": "samples/lighthouse.svg"
+    },
+    {
       "id": "video-sample-clip",
       "type": "video",
       "category": "Video",

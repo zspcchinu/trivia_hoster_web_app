@@ -13,6 +13,9 @@
     <div id="meta" class="meta"></div>
     <div id="main" class="main">
       <div id="prompt" class="prompt"><div class="fit"></div></div>
+      <div id="grid-wrap" class="grid-wrap" hidden>
+        <canvas id="grid-canvas"></canvas>
+      </div>
       <div id="video-wrap" class="video-wrap" hidden>
         <video id="video" preload="auto" playsinline></video>
       </div>
@@ -46,6 +49,7 @@
   <script src="/shared/socket-client.js"></script>
   <script src="/shared/highlight.js"></script>
   <script src="/shared/clip.js"></script>
+  <script src="/shared/grid.js"></script>
   <script src="/display/video.js"></script>
   <script src="/display/display.js"></script>
 </body>

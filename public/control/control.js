@@ -4,7 +4,7 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬' };
+  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩' };
   var STAGE_LABEL = { standby: 'Standby', question: 'Question', answer: 'Answer revealed', full: 'Full clip' };
   var CONFIRM_MS = 4000;
 
@@ -176,7 +176,7 @@
     if (q) {
       var idx = questions.indexOf(q);
       $('cur-meta').textContent = ['Question ' + (idx + 1) + ' of ' + questions.length, q.type, q.category,
-        q.points != null ? q.points + ' pt' : null].filter(Boolean).join('  ·  ');
+        q.points != null ? (q.type === 'grid' ? 'up to ' : '') + q.points + ' pt' : null].filter(Boolean).join('  ·  ');
       $('cur-prompt').innerHTML = Highlight.render(q.prompt, q.highlights, state.highlights);
       $('cur-prompt').classList.remove('muted');
     } else {
@@ -204,6 +204,7 @@
     $('hl-note').textContent = q ? (hasHl ? q.highlights.join(', ') : 'No highlight phrases for this question') : '';
 
     renderImage(q, stage, canSend);
+    renderGrid(q, stage, canSend);
     renderVideo(q, stage, canSend);
     renderBuzzer(q, stage, canSend);
     renderTeams(canSend);
@@ -263,8 +264,7 @@
     $('buzz-reset').disabled = !canSend || !(b.winner || b.order.length || b.lockedOut.length || b.result);
     $('auto-open').checked = !!state.settings.autoOpenBuzzers;
     $('auto-open').disabled = !canSend;
-    var pts = q && q.points != null ? q.points : 1;
-    $('judge-correct').lastChild.textContent = 'Correct (+' + pts + ')';
+    $('judge-correct').lastChild.textContent = 'Correct (+' + currentPoints(q) + ')';
   }
 
   /** Gap behind the first buzz: "+31 ms" for close calls, "+2.4 s" for later ones. */
@@ -481,6 +481,161 @@
     else { st.textContent = 'Not shown on the TV'; st.className = 'status-line muted'; }
   }
 
+  /** Points a correct answer earns right now (grid questions lose value as tiles open). */
+  function currentPoints(q) {
+    if (q && q.type === 'grid') return Grid.value(q, gridState(q).reveals.length);
+    return q && q.points != null ? q.points : 1;
+  }
+
+  function gridState(q) {
+    return state.grid || Grid.initial(q);
+  }
+
+  // ------------------------------------------------------------ grid reveal
+
+  var gridImg = new Image();
+  gridImg.onload = function () { drawBoard(); drawPreviewGrid(); };
+  var board = { box: null, hover: -1, enabled: false };
+
+  (function fillSizeSelects() {
+    ['grid-cols', 'grid-rows'].forEach(function (id) {
+      var sel = $(id);
+      for (var n = Grid.MIN; n <= Grid.MAX; n++) {
+        var o = document.createElement('option');
+        o.value = n; o.textContent = n;
+        sel.appendChild(o);
+      }
+    });
+  })();
+
+  function loadGridImage(q) {
+    var want = q && q.type === 'grid' && q.media && q.media.url ? q.media.url : '';
+    if ((gridImg.getAttribute('src') || '') !== want) {
+      if (want) gridImg.src = want; else gridImg.removeAttribute('src');
+    }
+  }
+
+  function renderGrid(q, stage, canSend) {
+    var card = $('grid-card');
+    card.hidden = !(q && q.type === 'grid');
+    loadGridImage(q);
+    if (card.hidden) return;
+    var g = gridState(q);
+    var ok = !!(q.media && q.media.url);
+    var b = state.buzzer;
+    var answering = !!b.winner;
+    var revealed = stage === 'answer';
+    board.enabled = canSend && ok && !answering && !revealed;
+    var open = Grid.openCells(g).length;
+    var total = g.cols * g.rows;
+
+    var st = $('grid-status');
+    if (!ok) { st.textContent = 'Image file missing: see warnings'; st.className = 'status-line status-error'; }
+    else if (revealed) { st.textContent = 'Answer revealed: the whole picture is showing'; st.className = 'status-line status-ok'; }
+    else if (answering) { st.textContent = 'Tiles frozen while ' + (team(b.winner) ? team(b.winner).name : 'a team') + ' answers. Judge the buzz first.'; st.className = 'status-line status-warn'; }
+    else { st.textContent = open + ' of ' + total + ' tiles open · ' + g.reveals.length + ' uncovered so far'; st.className = 'status-line muted'; }
+
+    var pts = Grid.value(q, g.reveals.length);
+    $('grid-value').textContent = 'Worth ' + pts + (pts === 1 ? ' point' : ' points') + ' now';
+    $('grid-value').title = 'Starts at ' + q.points + ', −' + q.pointsPerTile + ' per tile after the first, minimum ' + q.minPoints;
+
+    document.querySelectorAll('.grid-preset').forEach(function (btn) {
+      btn.classList.toggle('on', Number(btn.dataset.cols) === g.cols && Number(btn.dataset.rows) === g.rows);
+      btn.disabled = !canSend;
+    });
+    $('grid-cols').value = g.cols; $('grid-rows').value = g.rows;
+    $('grid-cols').disabled = $('grid-rows').disabled = !canSend;
+    $('grid-random').disabled = !board.enabled || open === total;
+    $('grid-undo').disabled = !canSend || !g.reveals.length;
+    $('grid-cover').disabled = !canSend || !g.reveals.length;
+    $('grid-board').classList.toggle('frozen', !board.enabled);
+    drawBoard();
+  }
+
+  function drawBoard() {
+    var q = current();
+    if (!q || q.type !== 'grid' || $('grid-card').hidden) return;
+    var g = gridState(q);
+    var canvas = $('grid-board');
+    // Host view: the picture shows through the covers so you can pick a good tile.
+    board.box = Grid.draw(canvas, {
+      image: gridImg.complete && gridImg.naturalWidth ? gridImg : null,
+      cols: g.cols, rows: g.rows, reveals: g.reveals,
+      cover: state.stage === 'answer' ? 0.25 : 0.62,
+      numberColor: '#c9d4e3',
+    });
+    if (board.box && board.enabled && board.hover >= 0 && board.hover < g.cols * g.rows) {
+      var r = Grid.cellRect(g.cols, g.rows, board.hover);
+      if (!Grid.covered(r, g.reveals)) {
+        var ctx = canvas.getContext('2d');
+        ctx.strokeStyle = '#ffd54a';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(board.box.x + r.x * board.box.w + 1.5, board.box.y + r.y * board.box.h + 1.5,
+          r.w * board.box.w - 3, r.h * board.box.h - 3);
+      }
+    }
+  }
+
+  function drawPreviewGrid() {
+    var q = current();
+    var c = $('pv-grid');
+    if (!q || q.type !== 'grid' || c.hidden) return;
+    var g = gridState(q);
+    Grid.draw(c, {
+      image: gridImg.complete && gridImg.naturalWidth ? gridImg : null,
+      cols: g.cols, rows: g.rows, reveals: g.reveals,
+      cover: state.stage === 'answer' ? 0 : 1,
+    });
+  }
+
+  function boardPoint(e) {
+    var rect = $('grid-board').getBoundingClientRect();
+    var g = gridState(current());
+    return Grid.hitTest(board.box, g.cols, g.rows, e.clientX - rect.left, e.clientY - rect.top);
+  }
+
+  $('grid-board').addEventListener('mousemove', function (e) {
+    var q = current();
+    if (!q || q.type !== 'grid') return;
+    var i = boardPoint(e);
+    if (i !== board.hover) { board.hover = i; drawBoard(); }
+    $('grid-board').style.cursor = board.enabled && i >= 0 ? 'pointer' : '';
+  });
+  $('grid-board').addEventListener('mouseleave', function () { board.hover = -1; drawBoard(); });
+  $('grid-board').addEventListener('click', function (e) {
+    var q = current();
+    if (!q || q.type !== 'grid' || !board.enabled) return;
+    var i = boardPoint(e);
+    if (i >= 0) send({ type: 'gridReveal', index: i });
+  });
+
+  function revealRandomTile() {
+    var q = current();
+    if (!q || q.type !== 'grid') return;
+    var g = gridState(q);
+    var closed = [];
+    for (var i = 0; i < g.cols * g.rows; i++) if (!Grid.covered(Grid.cellRect(g.cols, g.rows, i), g.reveals)) closed.push(i);
+    if (closed.length) send({ type: 'gridReveal', index: closed[Math.floor(Math.random() * closed.length)] });
+  }
+
+  document.querySelectorAll('.grid-preset').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      btn.blur();
+      send({ type: 'gridSize', cols: Number(btn.dataset.cols), rows: Number(btn.dataset.rows) });
+    });
+  });
+  ['grid-cols', 'grid-rows'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      send({ type: 'gridSize', cols: Number($('grid-cols').value), rows: Number($('grid-rows').value) });
+      $(id).blur();
+    });
+  });
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { drawBoard(); }).observe($('grid-board'));
+    new ResizeObserver(function () { drawPreviewGrid(); }).observe($('pv-grid'));
+  }
+
   function renderVideo(q, stage, canSend) {
     var card = $('video-card');
     card.hidden = !(q && q.type === 'video');
@@ -556,6 +711,9 @@
       $('pv-prompt').innerHTML = stage === 'full' ? '' : Highlight.render(q.prompt, q.highlights, state.highlights);
       $('pv-answer').innerHTML = stage === 'answer' || stage === 'full'
         ? Highlight.render(q.answer, q.highlights, state.highlights) : '';
+      var pvg = $('pv-grid');
+      pvg.hidden = q.type !== 'grid';
+      drawPreviewGrid();
       var pvv = $('pv-video');
       pvv.hidden = q.type !== 'video';
       if (q.type === 'video') {
@@ -605,6 +763,9 @@
   onClick('thumb-btn', function () { send({ type: 'showImage' }); });
   onClick('show-image', function () { send({ type: 'showImage' }); });
   onClick('hide-image', function () { send({ type: 'hideImage' }); });
+  onClick('grid-random', revealRandomTile);
+  onClick('grid-undo', function () { send({ type: 'gridUndo' }); });
+  onClick('grid-cover', function () { send({ type: 'gridCoverAll' }); });
   onClick('replay', function () { send({ type: 'replayClip' }); });
   onClick('playpause', function () { send({ type: 'playPause' }); });
   onClick('playfull', function () { send({ type: 'playFull' }); });
@@ -693,6 +854,8 @@
       case 'r': case 'R': send({ type: 'replayClip' }); break;
       case 'p': case 'P': send({ type: 'playPause' }); break;
       case 'f': case 'F': send({ type: 'playFull' }); break;
+      case 'g': case 'G': revealRandomTile(); break;
+      case 'u': case 'U': send({ type: 'gridUndo' }); break;
       default: handled = false;
     }
     if (handled) e.preventDefault();

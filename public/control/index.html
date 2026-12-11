@@ -84,6 +84,42 @@
         </div>
       </section>
 
+      <section id="grid-card" class="card" hidden>
+        <div class="card-head">
+          <h3>Grid reveal</h3>
+          <span id="grid-value" class="grid-value"></span>
+        </div>
+        <div class="grid-row">
+          <div class="grid-board-wrap"><canvas id="grid-board" class="grid-board"></canvas></div>
+          <div class="grid-actions">
+            <div id="grid-status" class="status-line"></div>
+            <div class="grid-size">
+              <span class="muted small">Grid size</span>
+              <div class="grid-presets">
+                <button class="btn btn-small grid-preset" type="button" data-cols="2" data-rows="2">2×2</button>
+                <button class="btn btn-small grid-preset" type="button" data-cols="3" data-rows="3">3×3</button>
+                <button class="btn btn-small grid-preset" type="button" data-cols="4" data-rows="4">4×4</button>
+                <button class="btn btn-small grid-preset" type="button" data-cols="5" data-rows="5">5×5</button>
+                <button class="btn btn-small grid-preset" type="button" data-cols="6" data-rows="6">6×6</button>
+              </div>
+              <div class="grid-custom">
+                <select id="grid-cols" aria-label="Columns"></select>
+                <span class="muted">×</span>
+                <select id="grid-rows" aria-label="Rows"></select>
+                <span class="muted small">columns × rows</span>
+              </div>
+            </div>
+            <button id="grid-random" class="btn" type="button"><span class="key">G</span>Uncover a random tile</button>
+            <div class="grid-buttons">
+              <button id="grid-undo" class="btn btn-small" type="button"><span class="key">U</span>Undo last</button>
+              <button id="grid-cover" class="btn btn-small" type="button">Cover all</button>
+            </div>
+          </div>
+        </div>
+        <div class="muted small grid-help">Click a tile to uncover it on the TV. You can change the grid size at any
+          time: areas already uncovered stay uncovered. Reveal answer shows the whole picture.</div>
+      </section>
+
       <section id="video-card" class="card" hidden>
         <h3>Video</h3>
         <div class="video-buttons">
@@ -144,6 +180,7 @@
           <div id="pv-content" class="pv-content">
             <div id="pv-prompt" class="pv-prompt"></div>
             <div id="pv-video" class="pv-video" hidden></div>
+            <canvas id="pv-grid" class="pv-grid" hidden></canvas>
             <div id="pv-answer" class="pv-answer"></div>
           </div>
           <div id="pv-buzz" class="pv-buzz" hidden></div>
@@ -161,6 +198,7 @@
     <span><kbd>Esc</kbd> standby</span>
     <span><kbd>H</kbd> highlights</span>
     <span><kbd>I</kbd> image</span>
+    <span><kbd>G</kbd>/<kbd>U</kbd> grid tile/undo</span>
     <span><kbd>R</kbd> replay clip</span>
     <span><kbd>P</kbd> play/pause</span>
     <span><kbd>F</kbd> full clip</span>
@@ -174,6 +212,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/shared/socket-client.js"></script>
   <script src="/shared/highlight.js"></script>
+  <script src="/shared/grid.js"></script>
   <script src="/control/gamepad-core.js"></script>
   <script src="/control/gamepads.js"></script>
   <script src="/control/control.js"></script>

@@ -11,6 +11,8 @@
     answer: $('answer'),
     answerText: $('answer').querySelector('.fit'),
     videoWrap: $('video-wrap'),
+    gridWrap: $('grid-wrap'),
+    gridCanvas: $('grid-canvas'),
     imageLayer: $('image-layer'),
     image: $('image'),
     standby: $('standby'),
@@ -40,7 +42,8 @@
     el.standby.classList.toggle('on', stage === 'standby');
 
     if (q) {
-      var meta = [q.category, q.points != null ? q.points + (q.points === 1 ? ' point' : ' points') : null]
+      var pts = q.type === 'grid' ? Grid.value(q, state.grid ? state.grid.reveals.length : 0) : q.points;
+      var meta = [q.category, pts != null ? pts + (pts === 1 ? ' point' : ' points') : null]
         .filter(Boolean).join('  ·  ');
       el.meta.textContent = meta;
       el.promptText.innerHTML = Highlight.render(q.prompt, q.highlights, state.highlights);
@@ -55,6 +58,7 @@
     el.imageLayer.classList.toggle('on', showImage);
 
     if (window.DisplayVideo) window.DisplayVideo.update(q, state);
+    renderGrid(q, stage);
     renderBuzzer(stage);
 
     fitAll();
@@ -72,6 +76,14 @@
       el.image.removeAttribute('src');
     }
     el.videoWrap.hidden = !(q && q.type === 'video');
+    el.gridWrap.hidden = !(q && q.type === 'grid');
+    if (q && q.type === 'grid' && q.media && q.media.url) {
+      if (gridImg.getAttribute('src') !== q.media.url) gridImg.src = q.media.url;
+    } else {
+      gridImg.removeAttribute('src');
+    }
+    grid.seen = null; // don't animate tiles that were already open before this load
+    grid.cover = null;
     preloadNext(q);
   }
 
@@ -79,12 +91,73 @@
   function preloadNext(q) {
     var idx = q ? questions.indexOf(q) : -1;
     var next = questions[idx + 1];
-    if (next && next.type === 'image' && next.media && next.media.url && !preloaded.has(next.media.url)) {
+    if (next && (next.type === 'image' || next.type === 'grid') && next.media && next.media.url && !preloaded.has(next.media.url)) {
       var img = new Image();
       img.src = next.media.url;
       preloaded.set(next.media.url, img);
     }
   }
+
+  // ------------------------------------------------------------ grid reveal
+
+  var gridImg = new Image();
+  gridImg.decoding = 'async';
+  gridImg.onload = function () { drawGrid(); };
+  var TILE_FADE_MS = 450;
+  var COVER_FADE_MS = 700;
+  // seen: reveal keys already on screen; fades: key -> start time; cover: 1 = covered, 0 = all open
+  var grid = { q: null, g: null, seen: null, fades: new Map(), cover: null, coverFrom: 1, coverTo: 1, coverT0: 0, raf: 0 };
+
+  function rectKey(r) { return [r.x, r.y, r.w, r.h].map(function (n) { return n.toFixed(5); }).join(','); }
+
+  function renderGrid(q, stage) {
+    if (!q || q.type !== 'grid') { grid.q = null; return; }
+    var g = state.grid || Grid.initial(q);
+    var now = performance.now();
+    var keys = g.reveals.map(rectKey);
+    if (grid.seen) {
+      keys.forEach(function (k) { if (!grid.seen.has(k)) grid.fades.set(k, now); });
+    }
+    grid.seen = new Set(keys);
+    grid.q = q;
+    grid.g = g;
+    // The answer uncovers the whole picture.
+    var target = stage === 'answer' ? 0 : 1;
+    if (grid.cover === null) { grid.cover = target; grid.coverFrom = grid.coverTo = target; }
+    else if (target !== grid.coverTo) {
+      grid.coverFrom = grid.cover; grid.coverTo = target; grid.coverT0 = now;
+    }
+    drawGrid();
+  }
+
+  function drawGrid() {
+    cancelAnimationFrame(grid.raf);
+    if (!grid.q || el.gridWrap.hidden) return;
+    var now = performance.now();
+    var busy = false;
+    if (grid.cover !== grid.coverTo) {
+      var t = Math.min(1, (now - grid.coverT0) / COVER_FADE_MS);
+      grid.cover = grid.coverFrom + (grid.coverTo - grid.coverFrom) * t;
+      if (t < 1) busy = true; else grid.cover = grid.coverTo;
+    }
+    var fades = grid.fades;
+    Grid.draw(el.gridCanvas, {
+      image: gridImg.complete && gridImg.naturalWidth ? gridImg : null,
+      cols: grid.g.cols, rows: grid.g.rows, reveals: grid.g.reveals,
+      cover: grid.cover,
+      fade: function (r) {
+        var t0 = fades.get(rectKey(r));
+        if (t0 === undefined) return 0;
+        var p = (now - t0) / TILE_FADE_MS;
+        if (p >= 1) { fades.delete(rectKey(r)); return 0; }
+        busy = true;
+        return 1 - p;
+      },
+    });
+    if (busy) grid.raf = requestAnimationFrame(drawGrid);
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(function () { drawGrid(); }).observe(el.gridCanvas);
 
   // ------------------------------------------------------------ buzzer
 
@@ -180,7 +253,7 @@
 
   function fitAll() {
     var vmin = Math.min(window.innerWidth, window.innerHeight) / 100;
-    var isVideo = el.body.dataset.type === 'video';
+    var isVideo = el.body.dataset.type === 'video' || el.body.dataset.type === 'grid';
     fitText(el.prompt, el.promptText, (isVideo ? 5 : 9) * vmin, 2 * vmin);
     fitText(el.answer, el.answerText, (isVideo ? 7 : 10) * vmin, 2.5 * vmin);
   }

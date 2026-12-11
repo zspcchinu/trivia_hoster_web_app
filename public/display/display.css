@@ -91,11 +91,21 @@ body.revealed .answer {
   border-top-color: #222;
 }
 
-/* Video questions: prompt is a caption above the video */
-body[data-type="video"] .prompt { flex: 0 0 16vh; }
-body[data-type="video"] .prompt .fit { font-size: 4.5vmin; }
-body[data-type="video"] .answer { height: 14vh; }
-body[data-type="video"] .answer .fit { font-size: 6vmin; }
+/* Video and grid questions: prompt is a caption above the picture */
+body[data-type="video"] .prompt,
+body[data-type="grid"] .prompt { flex: 0 0 16vh; }
+body[data-type="video"] .prompt .fit,
+body[data-type="grid"] .prompt .fit { font-size: 4.5vmin; }
+body[data-type="video"] .answer,
+body[data-type="grid"] .answer { height: 14vh; }
+body[data-type="video"] .answer .fit,
+body[data-type="grid"] .answer .fit { font-size: 6vmin; }
+/* Grid questions: no answer band until the reveal, so the picture gets the room */
+body[data-type="grid"]:not(.revealed) .answer { height: 0; border: 0; }
+
+.grid-wrap { flex: 1 1 auto; min-height: 0; position: relative; }
+.grid-wrap[hidden] { display: none; }
+.grid-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Full clip: give the video almost all the space */
 body[data-stage="full"] .prompt { display: none; }
 

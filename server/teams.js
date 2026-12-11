@@ -1,5 +1,7 @@
 'use strict';
 
+const Grid = require('../public/shared/grid.js');
+
 // Teams, scores and the buzzer round. Pure functions over the game state, used by
 // state.js. Controller pairing is NOT here: gamepads are read by the /control page,
 // which sends { type: 'buzz', teamId } like any other command.
@@ -10,6 +12,12 @@ const TEAM_COLORS = [
 ];
 const MAX_TEAMS = 32;
 const MAX_NAME = 40;
+
+/** Points for a correct answer right now (grid questions lose value as tiles open). */
+function questionPoints(q, state) {
+  if (q && q.type === 'grid') return Grid.value(q, state.grid ? state.grid.reveals.length : 0);
+  return q && q.points != null ? q.points : 1;
+}
 
 function defaultBuzzer() {
   return {
@@ -134,7 +142,7 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
       if (!winner || (cmd.result !== 'correct' && cmd.result !== 'wrong')) return state;
       const resultSeq = b.resultSeq + 1;
       if (cmd.result === 'correct') {
-        const points = q && q.points != null ? q.points : 1;
+        const points = questionPoints(q, state);
         return {
           ...state,
           teams: state.teams.map((x) => (x.id === winner.id ? { ...x, score: round(x.score + points) } : x)),
@@ -201,4 +209,5 @@ function sanitizeTeams(raw) {
   return { teams, teamSeq, buzzer, settings };
 }
 
-module.exports = { TEAM_COLORS, MAX_TEAMS, defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams };
+module.exports = {
+  questionPoints, TEAM_COLORS, MAX_TEAMS, defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams };

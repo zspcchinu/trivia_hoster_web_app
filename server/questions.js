@@ -10,8 +10,9 @@
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
+const Grid = require('../public/shared/grid.js');
 
-const TYPES = ['text', 'image', 'video'];
+const TYPES = ['text', 'image', 'video', 'grid'];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|webm|ogv|mov|mkv)$/i;
 
@@ -160,6 +161,9 @@ function normalizeQuestion(raw, index, mediaDir) {
     highlights,
     imageFile: null,
     videoFile: null,
+    grid: null, // grid questions: starting [cols, rows]
+    minPoints: null,
+    pointsPerTile: null,
     questionClip: null,
     revealClip: null,
     media: null, // { url, thumbUrl?, ok, status }
@@ -190,7 +194,7 @@ function normalizeQuestion(raw, index, mediaDir) {
     // Serve the file by its real name so it works on every OS even with a case mismatch.
     q.media = {
       url: mediaUrl('/media/', check.actual),
-      thumbUrl: type === 'image' ? mediaUrl('/thumbs/', check.actual) : null,
+      thumbUrl: type === 'image' || type === 'grid' ? mediaUrl('/thumbs/', check.actual) : null,
       ok: check.status === 'ok',
       status: check.status,
     };
@@ -198,6 +202,26 @@ function normalizeQuestion(raw, index, mediaDir) {
 
   if (type === 'image') {
     resolveMedia('imageFile', IMAGE_EXT, 'an image');
+  } else if (type === 'grid') {
+    resolveMedia('imageFile', IMAGE_EXT, 'an image');
+    q.grid = Grid.DEFAULT.slice();
+    if (r.grid !== undefined && r.grid !== null) {
+      const size = Grid.parseSize(r.grid);
+      if (size) q.grid = size;
+      else warnings.push(`grid "${JSON.stringify(r.grid)}" should be like [3, 3] or "4x3"; using 3x3`);
+    }
+    // Scoring: worth `points` with one tile open, `pointsPerTile` less for each extra tile,
+    // never below `minPoints`.
+    const num = (field, fallback) => {
+      const v = r[field];
+      if (v === undefined || v === null) return fallback;
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+      warnings.push(`${field} "${v}" is not a number of 0 or more; using ${fallback}`);
+      return fallback;
+    };
+    if (q.points === null) q.points = q.grid[0] * q.grid[1];
+    q.pointsPerTile = num('pointsPerTile', 1);
+    q.minPoints = Math.min(num('minPoints', 1), q.points);
   } else if (type === 'video') {
     resolveMedia('videoFile', VIDEO_EXT, 'a video');
     const qc = normalizeClip(r.questionClip, 'questionClip');

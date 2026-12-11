@@ -144,6 +144,8 @@ from also switching to fullscreen.
 | `R` | Replay the question clip |
 | `P` | Play / pause the video |
 | `F` | Play the full clip |
+| `G` | Grid questions: uncover a random covered tile |
+| `U` | Grid questions: undo the last uncovered tile |
 | `B` | Open / close the buzzers |
 | `C` / `X` | Judge the team that buzzed: correct / wrong |
 | `1`–`9` | Buzz for team 1–9 by hand (for testing, or when someone shouts the answer) |
@@ -227,6 +229,17 @@ Questions live in **`data/questions.json`**. The server reloads the file **autom
       "videoFile": "round2/scene.mp4",
       "questionClip": { "start": 12.5, "end": "0:18.25" },
       "revealClip":   { "start": 12.5, "end": "0:31" }
+    },
+    {
+      "id": "mystery-landmark",
+      "type": "grid",
+      "prompt": "What is hidden under the tiles?",
+      "answer": "A lighthouse",
+      "imageFile": "round3/lighthouse.jpg",
+      "grid": [3, 3],
+      "points": 9,
+      "pointsPerTile": 1,
+      "minPoints": 1
     }
   ]
 }
@@ -235,17 +248,33 @@ Questions live in **`data/questions.json`**. The server reloads the file **autom
 | Field | Required | Notes |
 |---|---|---|
 | `id` | yes | Unique text. Keep it stable, because saved game state refers to it. |
-| `type` | yes | `"text"`, `"image"` or `"video"`. |
+| `type` | yes | `"text"`, `"image"`, `"video"` or `"grid"`. |
 | `prompt`, `answer` | yes | Plain text. Line breaks (`\n`) are kept. |
 | `category`, `points`, `hostNotes` | no | `hostNotes` appear only on `/control`. |
 | `highlights` | no | Phrases inside the prompt or answer that the host can highlight. Matching ignores letter case. |
-| `imageFile` | image | Path **relative to `media/`**. |
+| `imageFile` | image, grid | Path **relative to `media/`**. |
 | `videoFile` | video | Path **relative to `media/`**. |
 | `questionClip` | video | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
 | `revealClip` | no | The part played by "Play full clip". **If you leave it out, the whole video plays from 0 to the end.** |
 
+| `grid` | no | Grid questions: starting size as `[columns, rows]`, `"4x3"` or `4` (= 4×4). Default 3×3, up to 10×10. |
+| `points`, `pointsPerTile`, `minPoints` | no | Grid questions: worth `points` (default: one per tile) with one tile open, `pointsPerTile` (default 1) less for each extra tile, never below `minPoints` (default 1). |
+
 Clip times can be seconds (`12.5`) or `"m:ss"` / `"h:mm:ss"` text (`"1:23.5"`), whichever is easier to copy from a
 video player.
+
+### Grid (picture reveal) questions
+
+A grid question shows the picture covered by numbered tiles. On `/control`, the **Grid reveal** card shows the
+picture under see-through tiles, so you can choose what to give away:
+
+- **Click a tile** to uncover it on the TV (or press `G` for a random one; `U` undoes the last one). Uncovering a tile
+  while the TV is on standby brings the question up.
+- **Change the grid size** at any time (2×2 up to 10×10, columns and rows separately). Areas already uncovered stay
+  uncovered, so you can start with big tiles and switch to small ones, or the other way round.
+- **Points drop** as tiles open. The card and the **Correct** button show what a right answer is worth now.
+- While a team is answering, the tiles are **frozen** until you judge the buzz. **Reveal answer** uncovers the whole
+  picture.
 
 ### Media files
 

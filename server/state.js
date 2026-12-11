@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams } = require('./teams');
+const Grid = require('../public/shared/grid.js');
 
 const STAGES = ['standby', 'question', 'answer', 'full'];
 const PLAYBACK_STATUSES = ['idle', 'loading', 'ready', 'playing', 'paused', 'ended', 'error'];
@@ -23,6 +24,8 @@ function defaultState() {
     // acts on it exactly once; mode/playing/position let a freshly loaded display restore
     // what should be on screen.
     video: { mode: 'question', playing: false, cmdSeq: 0, position: null },
+    // Grid questions: current size and the uncovered areas (see public/shared/grid.js).
+    grid: null,
     // Last playback report from the display (for /control).
     playback: idlePlayback(),
     displays: 0,
@@ -49,10 +52,11 @@ function bumpVideo(state, changes) {
   return { ...state.video, ...changes, cmdSeq: state.video.cmdSeq + 1 };
 }
 
-function selectQuestion(state, id) {
+function selectQuestion(state, id, q) {
   return {
     ...state,
     questionId: id,
+    grid: q && q.type === 'grid' ? Grid.initial(q) : null,
     stage: 'standby',
     highlights: false,
     imageShown: false,
@@ -112,7 +116,7 @@ function applyCommand(state, cmd, questions) {
   switch (cmd.type) {
     case 'select': {
       if (!questions.get(cmd.id) || cmd.id === state.questionId) return state;
-      return selectQuestion(state, cmd.id);
+      return selectQuestion(state, cmd.id, questions.get(cmd.id));
     }
     case 'nextQuestion':
     case 'prevQuestion': {
@@ -122,7 +126,7 @@ function applyCommand(state, cmd, questions) {
       if (idx === -1) target = cmd.type === 'nextQuestion' ? 0 : list.length - 1;
       else target = idx + (cmd.type === 'nextQuestion' ? 1 : -1);
       if (target < 0 || target >= list.length) return state;
-      return selectQuestion(state, list[target].id);
+      return selectQuestion(state, list[target].id, list[target]);
     }
     case 'stage':
       return setStage(state, cmd.stage, q);
@@ -172,9 +176,56 @@ function applyCommand(state, cmd, questions) {
         video: bumpVideo(state, { mode: 'full', playing: true, position: null }),
       };
     }
+    case 'gridReveal':
+    case 'gridSize':
+    case 'gridUndo':
+    case 'gridCoverAll':
+      return applyGridCommand(state, cmd, q);
     default:
       return state;
   }
+}
+
+function applyGridCommand(state, cmd, q) {
+  if (!q || q.type !== 'grid') return state;
+  const g = state.grid || Grid.initial(q);
+  switch (cmd.type) {
+    case 'gridReveal': {
+      // Tiles stay frozen while a team is answering, and the answer shows everything anyway.
+      if (state.buzzer.winner || state.stage === 'answer') return state;
+      const i = cmd.index;
+      if (!Number.isInteger(i) || i < 0 || i >= g.cols * g.rows) return state;
+      const rect = Grid.cellRect(g.cols, g.rows, i);
+      if (Grid.covered(rect, g.reveals)) return state;
+      // Uncovering a tile while on standby brings the question up.
+      const base = state.stage === 'standby' ? setStage(state, 'question', q) : state;
+      return { ...base, grid: { ...g, reveals: [...g.reveals, rect] } };
+    }
+    case 'gridSize': {
+      const size = Grid.clampSize(cmd.cols, cmd.rows);
+      if (!size || (size[0] === g.cols && size[1] === g.rows)) return state;
+      return { ...state, grid: { ...g, cols: size[0], rows: size[1] } };
+    }
+    case 'gridUndo':
+      return g.reveals.length ? { ...state, grid: { ...g, reveals: g.reveals.slice(0, -1) } } : state;
+    case 'gridCoverAll':
+      return g.reveals.length ? { ...state, grid: { ...g, reveals: [] } } : state;
+    default:
+      return state;
+  }
+}
+
+function sanitizeGrid(raw, q) {
+  if (!q || q.type !== 'grid') return null;
+  const g = Grid.initial(q);
+  if (!raw || typeof raw !== 'object') return g;
+  const size = Grid.clampSize(raw.cols, raw.rows);
+  if (size) { g.cols = size[0]; g.rows = size[1]; }
+  if (Array.isArray(raw.reveals)) {
+    g.reveals = raw.reveals.filter(Grid.validRect).slice(0, 400)
+      .map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h }));
+  }
+  return g;
 }
 
 /**
@@ -223,6 +274,7 @@ function sanitizeState(raw, questions) {
     position: typeof v.position === 'number' && Number.isFinite(v.position) ? v.position : null,
   };
   s.playback = idlePlayback(s.questionId);
+  s.grid = sanitizeGrid(raw.grid, q);
   Object.assign(s, sanitizeTeams(raw));
   return s;
 }
@@ -282,10 +334,13 @@ class StateStore extends EventEmitter {
     if (s.questionId && !this.questions.get(s.questionId)) {
       return this._set({ ...defaultState(), displays: s.displays, video: { ...s.video, cmdSeq: s.video.cmdSeq + 1, playing: false, position: null } });
     }
-    // Question may have changed type; keep stage valid.
+    // Question may have changed type; keep stage and grid valid.
     const q = s.questionId ? this.questions.get(s.questionId) : null;
-    if (!stagesFor(q).includes(s.stage)) return this._set({ ...s, stage: 'standby' });
-    return false;
+    let next = s;
+    if (!stagesFor(q).includes(next.stage)) next = { ...next, stage: 'standby' };
+    const wantGrid = !!(q && q.type === 'grid');
+    if (wantGrid !== !!next.grid) next = { ...next, grid: sanitizeGrid(next.grid, q) };
+    return next === s ? false : this._set(next);
   }
 
   _scheduleSave() {

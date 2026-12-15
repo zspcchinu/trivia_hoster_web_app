@@ -23,6 +23,8 @@ function defaultState() {
     stage: 'standby',
     highlights: false,
     imageShown: false,
+    // Questions the host marked done, per question set: { [setName]: [questionId, ...] }.
+    done: {},
     // Video and audio questions: the answer text is shown during the reveal clip ("full" stage).
     // In the "answer" stage the text is always shown.
     answerText: false,
@@ -52,6 +54,13 @@ function idlePlayback(questionId = null) {
 function stagesFor(q) {
   if (!q) return ['standby'];
   return Clip.playable(q) ? STAGES : STAGES.slice(0, 3);
+}
+
+function doneKey(state) { return state.activeSet || ''; }
+/** Ids of the done questions in the active set. */
+function doneList(state) {
+  const l = state.done && state.done[doneKey(state)];
+  return Array.isArray(l) ? l : [];
 }
 
 function bumpVideo(state, changes) {
@@ -217,6 +226,27 @@ function applyCommand(state, cmd, questions) {
       if (!Clip.playable(q) || state.stage === 'standby') return state;
       return { ...state, video: bumpVideo(state, { playing: !state.video.playing }) };
     }
+    case 'markDone': {
+      // Marks a question done (default: the selected one). Done with the selected question:
+      // the TV goes to standby and nothing is selected, ready for the next question.
+      const id = typeof cmd.id === 'string' ? cmd.id : state.questionId;
+      if (!id || !questions.get(id)) return state;
+      const list = doneList(state);
+      let next = list.includes(id) ? state : { ...state, done: { ...state.done, [doneKey(state)]: [...list, id] } };
+      if (state.questionId === id) next = clearSelection(next);
+      return next;
+    }
+    case 'undoDone': {
+      const list = doneList(state);
+      if (!list.includes(cmd.id)) return state;
+      return { ...state, done: { ...state.done, [doneKey(state)]: list.filter((x) => x !== cmd.id) } };
+    }
+    case 'clearDone': {
+      if (!doneList(state).length) return state;
+      const done = { ...state.done };
+      delete done[doneKey(state)];
+      return { ...state, done };
+    }
     case 'playFull': {
       // Plays the reveal clip; it reveals the answer without the answer text.
       if (!Clip.playable(q) || state.stage === 'standby') return state;
@@ -330,6 +360,11 @@ function sanitizeState(raw, questions) {
   s.highlights = raw.highlights === true;
   s.imageShown = raw.imageShown === true && !!q && q.type === 'image';
   s.answerText = raw.answerText === true && s.stage === 'full';
+  if (raw.done && typeof raw.done === 'object' && !Array.isArray(raw.done)) {
+    for (const [set, ids] of Object.entries(raw.done)) {
+      if (Array.isArray(ids)) s.done[set] = [...new Set(ids.filter((x) => typeof x === 'string'))];
+    }
+  }
   const v = raw.video && typeof raw.video === 'object' ? raw.video : {};
   s.video = {
     mode: v.mode === 'full' ? 'full' : 'question',

@@ -32,6 +32,11 @@
         <select id="tag-filter" class="tag-filter" title="Show only questions with this tag" hidden></select>
       </div>
       <ol id="list" class="qlist"></ol>
+      <details id="done-box" class="done-box" open hidden>
+        <summary>Done <span id="done-count" class="muted"></span></summary>
+        <ol id="done-list" class="qlist done-list"></ol>
+        <button id="clear-done" class="btn btn-small" type="button" title="Move every done question back to the list (for a new game)">Move all back</button>
+      </details>
       <div class="list-nav">
         <button id="prev-q" class="btn" type="button">↑ Previous</button>
         <button id="next-q" class="btn" type="button">Next ↓</button>
@@ -43,6 +48,7 @@
       <div id="confirm" class="confirm" hidden></div>
 
       <section class="card current">
+        <button id="done-btn" class="btn done-btn" type="button" title="Mark this question done: the TV goes to standby and the question moves to the Done list"><span class="key">D</span>✓ Done</button>
         <div id="cur-meta" class="cur-meta"></div>
         <div id="cur-prompt" class="cur-prompt muted">Select a question from the list.</div>
       </section>
@@ -217,6 +223,7 @@
     <span><kbd>←</kbd> previous stage</span>
     <span><kbd>↑</kbd><kbd>↓</kbd> previous/next question</span>
     <span><kbd>Esc</kbd> standby</span>
+    <span><kbd>D</kbd> done</span>
     <span><kbd>H</kbd> highlights</span>
     <span><kbd>I</kbd> image</span>
     <span><kbd>G</kbd>/<kbd>U</kbd> grid tile/undo</span>

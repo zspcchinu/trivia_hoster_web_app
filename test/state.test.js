@@ -189,3 +189,29 @@ test('sanitizeState repairs junk', () => {
   assert.strictEqual(s.video.playing, false);
   assert.strictEqual(sanitizeState({ questionId: 'gone', stage: 'answer' }, questions).questionId, null);
 });
+
+test('done questions: marking the selected one goes to standby with nothing selected', () => {
+  let s = at('v', 'question');
+  s = run(s, { type: 'markDone' });
+  assert.deepStrictEqual(s.done, { '': ['v'] });
+  assert.strictEqual(s.questionId, null);
+  assert.strictEqual(s.stage, 'standby');
+  assert.strictEqual(s.video.playing, false);
+  // Marking again or an unknown id changes nothing.
+  assert.strictEqual(run(s, { type: 'markDone', id: 'v' }), s);
+  assert.strictEqual(run(s, { type: 'markDone', id: 'nope' }), s);
+  assert.strictEqual(run(s, { type: 'markDone' }), s, 'nothing selected');
+  // Another question by id: the selection stays.
+  s = run(s, { type: 'select', id: 't' }, { type: 'markDone', id: 'i' });
+  assert.deepStrictEqual([s.questionId, s.done['']], ['t', ['v', 'i']]);
+  s = run(s, { type: 'undoDone', id: 'v' });
+  assert.deepStrictEqual(s.done[''], ['i']);
+  s = run(s, { type: 'clearDone' });
+  assert.deepStrictEqual(s.done, {});
+});
+
+test('done questions are kept per set and survive sanitizing', () => {
+  const s = sanitizeState({ done: { a: ['v', 'v', 3, 't'], b: 'junk' }, activeSet: 'a' }, questions);
+  assert.deepStrictEqual(s.done, { a: ['v', 't'] });
+  assert.deepStrictEqual(sanitizeState({ done: ['v'] }, questions).done, {});
+});

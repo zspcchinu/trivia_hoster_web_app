@@ -156,6 +156,16 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: 
 }
 .badge-live { background: var(--live); color: #04140a; }
 .badge-warn { background: var(--warn); color: #1d1300; }
+.done-box { margin: 10px 0; }
+.done-box summary { cursor: pointer; font-weight: 650; font-size: 14px; padding: 4px 2px; }
+.done-list { max-height: 30vh; overflow: auto; margin: 6px 0; }
+.qitem.done { opacity: 0.6; }
+.qitem.done:hover { opacity: 1; }
+.qitem.done .qicon { color: var(--live); }
+.badge-done { background: #2b3340; color: #b9c6d6; }
+.card.current { position: relative; padding-right: 130px; }
+.done-btn { position: absolute; top: 14px; right: 14px; border-color: var(--live); color: var(--live); font-weight: 650; }
+.done-btn:not(:disabled):hover { background: #13261b; }
 .list-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* ---------- current question ---------- */

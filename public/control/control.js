@@ -89,16 +89,66 @@
   function neighbour(delta) {
     if (!questions.length) return null;
     // Always relative to the selected question, so pressing the same arrow again confirms.
-    // With a tag filter on, it moves through the matching questions only.
+    // It skips done questions and, with a tag filter on, moves through the matching ones only.
     var base = state && state.questionId;
     var idx = questions.findIndex(function (q) { return q.id === base; });
     if (delta > 0) {
-      for (var i = idx + 1; i < questions.length; i++) if (matchesTag(questions[i])) return questions[i].id;
+      for (var i = idx + 1; i < questions.length; i++) if (inList(questions[i])) return questions[i].id;
     } else {
-      for (var j = (idx === -1 ? questions.length : idx) - 1; j >= 0; j--) if (matchesTag(questions[j])) return questions[j].id;
+      for (var j = (idx === -1 ? questions.length : idx) - 1; j >= 0; j--) if (inList(questions[j])) return questions[j].id;
     }
     return null;
   }
+
+  // ------------------------------------------------------------ done questions
+
+  function doneIds() {
+    var l = state && state.done && state.done[state.activeSet || ''];
+    return Array.isArray(l) ? l : [];
+  }
+  function isDone(id) { return doneIds().indexOf(id) !== -1; }
+  /** In the main list (and for Previous/Next): not done, and matching the tag filter. */
+  function inList(q) { return matchesTag(q) && !isDone(q.id); }
+
+  var doneSig = null;
+  function renderDone() {
+    var ids = doneIds().filter(function (id) { return byId.has(id); });
+    var sig = ids.join('\n') + '|' + questions.length;
+    $('done-box').hidden = !ids.length;
+    $('done-count').textContent = '(' + ids.length + ')';
+    $('clear-done').disabled = !connected;
+    if (sig === doneSig) return;
+    doneSig = sig;
+    var list = $('done-list');
+    list.innerHTML = '';
+    ids.forEach(function (id) {
+      var q = byId.get(id);
+      var n = questions.indexOf(q) + 1;
+      var li = document.createElement('li');
+      li.className = 'qitem done';
+      li.dataset.id = id;
+      li.title = 'Click to open it again; ↩ moves it back to the list';
+      li.innerHTML =
+        '<span class="qicon">✓</span>' +
+        '<span class="qtext"><div class="qcat">' + Highlight.escapeHtml(n + '. ' + (q.category || q.type)) + '</div>' +
+        '<div class="qprompt">' + Highlight.escapeHtml(q.prompt || '(no prompt)') + '</div></span>' +
+        '<button class="btn btn-small undo-done" type="button" title="Move back to the list">↩</button>';
+      li.addEventListener('click', function () { requestSelect(id); });
+      li.querySelector('.undo-done').addEventListener('click', function (e) {
+        e.stopPropagation();
+        send({ type: 'undoDone', id: id });
+      });
+      list.appendChild(li);
+    });
+  }
+
+  $('done-btn').addEventListener('click', function () {
+    this.blur();
+    if (state && state.questionId) send({ type: 'markDone' });
+  });
+  $('clear-done').addEventListener('click', function () {
+    if (confirm('Move all ' + doneIds().length + ' done questions back to the list?')) send({ type: 'clearDone' });
+  });
 
   // ------------------------------------------------------------ tag filter
 
@@ -163,8 +213,6 @@
     var list = $('list');
     list.innerHTML = '';
     renderTagFilter();
-    var shown = questions.filter(matchesTag).length;
-    $('count').textContent = '(' + (tagFilter ? shown + ' of ' : '') + questions.length + ')';
     questions.forEach(function (q, i) {
       var li = document.createElement('li');
       li.className = 'qitem';
@@ -177,7 +225,7 @@
         ((q.tags || []).length ? '<div class="qtags">' + q.tags.map(function (t) { return '<span class="tag">' + Highlight.escapeHtml(t) + '</span>'; }).join('') + '</div>' : '') +
         '</span>' +
         '<span class="qflags"></span>';
-      li.hidden = !matchesTag(q) && q.id !== (state && state.questionId);
+      li.hidden = !inList(q) && q.id !== (state && state.questionId);
       li.addEventListener('click', function () { requestSelect(q.id); });
       list.appendChild(li);
     });
@@ -188,14 +236,20 @@
     Array.prototype.forEach.call($('list').children, function (li) {
       var q = byId.get(li.dataset.id);
       var isCur = li.dataset.id === liveId;
-      li.hidden = !!q && !matchesTag(q) && !isCur; // the live question stays visible
+      li.hidden = !!q && !inList(q) && !isCur; // the live question stays visible
       li.classList.toggle('live', isCur);
       li.classList.toggle('pending', li.dataset.id === pendingId);
       var flags = '';
       if (isCur) flags += '<span class="badge badge-live">' + (state.stage === 'standby' ? 'SELECTED' : 'LIVE') + '</span>';
+      if (isCur && isDone(li.dataset.id)) flags += '<span class="badge badge-done" title="Marked done earlier">DONE</span>';
       if (q && q.warnings.length) flags += '<span class="badge badge-warn" title="' + Highlight.escapeHtml(q.warnings.join('\n')) + '">⚠</span>';
       li.querySelector('.qflags').innerHTML = flags;
     });
+    // Count: the questions still to play (matching the filter), out of all.
+    var open = questions.filter(inList).length;
+    $('count').textContent = '(' + (open !== questions.length ? open + ' of ' : '') + questions.length + ')';
+    renderDone();
+    $('done-btn').disabled = !connected || !liveId;
     var liveEl = $('list').querySelector('.live');
     if (liveEl && liveEl.dataset.scrolled !== liveId) {
       liveEl.dataset.scrolled = liveId;
@@ -1054,6 +1108,7 @@
       case 'p': case 'P': send({ type: 'playPause' }); break;
       case 'f': case 'F': send({ type: 'playFull' }); break;
       case 'a': case 'A': send({ type: 'answerText' }); break;
+      case 'd': case 'D': if (state && state.questionId) send({ type: 'markDone' }); break;
       case 'g': case 'G': revealRandomTile(); break;
       case 'u': case 'U': send({ type: 'gridUndo' }); break;
       default: handled = false;

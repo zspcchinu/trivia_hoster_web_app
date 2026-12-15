@@ -125,6 +125,7 @@ from also switching to fullscreen.
 | Area | What it does |
 |---|---|
 | **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. If the set has tags, the menu above the list shows only the questions with one tag; **Previous/Next** (and `↑`/`↓`) then skip the others. The choice is remembered per set. |
+| **✓ Done** (`D`) | When you have finished a question: the TV goes to standby, nothing is selected, and the question moves to the **Done** section under the list. **Previous/Next** (and `↑`/`↓`) skip done questions, so `↓` brings up the next one. Click a done question to open it again, **↩** to move it back to the list, or **Move all back** for a new game. Done questions are remembered per set, also after a restart. |
 | **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. For **video and audio questions**, **Reveal answer (clip)** plays the reveal clip *without* the answer text, and **Show answer text** (`A`) shows or hides the text on its own: during the clip it appears under the clip, otherwise on its own. So you can reveal the clip, the text, or both. |
 | **Highlights** | Turns on yellow highlighting of the question's highlight phrases on the TV. |
 | **Image** | Click the thumbnail to show the image full size on the TV. **Hide image** returns to the question. |
@@ -139,6 +140,7 @@ from also switching to fullscreen.
 | `←` | Previous stage |
 | `↓` / `↑` | Next / previous question (press again to confirm while a question is showing) |
 | `Esc` | Standby (also cancels a pending question switch) |
+| `D` | Mark the selected question done (TV to standby, ready for the next question) |
 | `H` | Highlights on/off |
 | `I` | Show/hide the full image |
 | `R` | Replay the question clip |

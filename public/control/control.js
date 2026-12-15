@@ -624,9 +624,10 @@
   }
 
   /** Points a correct answer earns right now (grid questions lose value as tiles open). */
+  var DEFAULT_POINTS = 5; // same as server/teams.js
   function currentPoints(q) {
     if (q && q.type === 'grid') return Grid.value(q, gridState(q).reveals.length);
-    return q && q.points != null ? q.points : 1;
+    return q && q.points != null ? q.points : DEFAULT_POINTS;
   }
 
   function gridState(q) {

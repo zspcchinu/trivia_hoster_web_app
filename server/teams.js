@@ -11,12 +11,14 @@ const TEAM_COLORS = [
   '#fb8c00', '#00acc1', '#d81b60', '#7cb342', '#5e35b1',
 ];
 const MAX_TEAMS = 32;
+// Points for a correct answer when the question sets none (same value in public/control/control.js).
+const DEFAULT_POINTS = 5;
 const MAX_NAME = 40;
 
 /** Points for a correct answer right now (grid questions lose value as tiles open). */
 function questionPoints(q, state) {
   if (q && q.type === 'grid') return Grid.value(q, state.grid ? state.grid.reveals.length : 0);
-  return q && q.points != null ? q.points : 1;
+  return q && q.points != null ? q.points : DEFAULT_POINTS;
 }
 
 function defaultBuzzer() {

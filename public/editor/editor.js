@@ -475,7 +475,7 @@
     if (document.activeElement !== $('f-highlights')) {
       $('f-highlights').value = Array.isArray(x.highlights) ? x.highlights.join('\n') : '';
     }
-    $('f-points').placeholder = x.type === 'grid' ? String(gridSize(x)[0] * gridSize(x)[1]) : '1';
+    $('f-points').placeholder = x.type === 'grid' ? String(gridSize(x)[0] * gridSize(x)[1]) : '5';
     renderHighlights();
 
     var isPic = x.type === 'image' || x.type === 'grid';

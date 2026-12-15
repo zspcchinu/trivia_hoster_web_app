@@ -180,7 +180,7 @@ before the game. Pairings are remembered by this browser. If a controller was un
 2. The first team to buzz wins. The TV shows the team's name in its colour with a sound, a playing video pauses,
    and the winning controller rumbles where supported. `/control` lists everyone who buzzed, in order, with the
    time gap behind the winner.
-3. Press **Correct** (`C`) to add the question's `points` (1 if the question has none) to that team, or
+3. Press **Correct** (`C`) to add the question's `points` (5 if the question has none) to that team, or
    **Wrong** (`X`) to lock that team out and reopen the buzzers for everyone else.
 4. **Reveal answer** closes the buzzers. Moving to another question starts a fresh round.
 

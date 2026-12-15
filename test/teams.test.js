@@ -90,7 +90,7 @@ test('buzzes are ignored while the TV is on standby', () => {
   assert.strictEqual(s.buzzer.winner, 'team1');
 });
 
-test('correct awards the question points (default 1) and closes the round', () => {
+test('correct awards the question points (default 5) and closes the round', () => {
   let s = run(withTeams('A', 'B'), { type: 'select', id: 't' }, { type: 'nextStage' }, { type: 'buzz', teamId: 'team2' });
   s = run(s, { type: 'judge', result: 'correct' });
   assert.strictEqual(score(s, 'team2'), 3);
@@ -99,7 +99,7 @@ test('correct awards the question points (default 1) and closes the round', () =
   assert.strictEqual(run(s, { type: 'judge', result: 'correct' }), s, 'cannot be scored twice');
   let v = run(withTeams('A'), { type: 'select', id: 'v' }, { type: 'nextStage' }, { type: 'buzz', teamId: 'team1' },
     { type: 'judge', result: 'correct' });
-  assert.strictEqual(score(v, 'team1'), 1, 'no points on the question -> 1');
+  assert.strictEqual(score(v, 'team1'), 5, 'no points on the question -> 5');
 });
 
 test('wrong locks that team out and reopens for the others; all wrong closes', () => {

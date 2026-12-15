@@ -203,3 +203,11 @@ fieldset:disabled .btn, fieldset:disabled .type-btn { pointer-events: none; opac
 /* The grid try-out also works on read-only sets. */
 a.btn { text-decoration: none; display: inline-block; }
 fieldset:disabled .try-btn { pointer-events: auto; opacity: 1; }
+
+/* Video/audio source */
+.source-pick { display: inline-flex; border: 1px solid #353a43; border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+.note { max-width: 760px; margin: 0 0 12px; line-height: 1.4; }
+.video-box { position: relative; }
+.ed-yt { width: 100%; aspect-ratio: 16 / 9; max-height: 46vh; background: #000; border-radius: 8px; overflow: hidden; }
+.ed-yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+#yt-error { margin-top: 6px; }

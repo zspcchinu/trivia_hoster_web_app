@@ -4,7 +4,7 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩' };
+  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩', audio: '🎵' };
   var STAGE_LABEL = { standby: 'Standby', question: 'Question', answer: 'Answer revealed', full: 'Full clip' };
   var CONFIRM_MS = 4000;
 
@@ -192,10 +192,10 @@
     document.querySelectorAll('.stage').forEach(function (b) {
       var s = b.dataset.stage;
       b.classList.toggle('on', s === stage);
-      var allowed = s === 'standby' || (q && (s !== 'full' || q.type === 'video'));
-      if (s === 'full' && q && q.type === 'video') allowed = stage === 'answer' || stage === 'full';
+      var allowed = s === 'standby' || (q && (s !== 'full' || Clip.playable(q)));
+      if (s === 'full' && Clip.playable(q)) allowed = stage === 'answer' || stage === 'full';
       b.disabled = !canSend || !allowed;
-      b.hidden = s === 'full' && !(q && q.type === 'video');
+      b.hidden = s === 'full' && !Clip.playable(q);
     });
 
     // Highlights
@@ -214,6 +214,7 @@
     renderPrivate(q);
     renderPreview(q, stage);
     rumbleOnNewWinner();
+    updateLocalAudio(q);
   }
 
   // ------------------------------------------------------------ teams + buzzers
@@ -641,9 +642,18 @@
 
   function renderVideo(q, stage, canSend) {
     var card = $('video-card');
-    card.hidden = !(q && q.type === 'video');
+    card.hidden = !Clip.playable(q);
     if (card.hidden) return;
-    var ok = !!(q.media && q.media.url);
+    var ok = !!Clip.sourceOf(q);
+    var isAudio = q.type === 'audio';
+    var yt = q.source === 'youtube';
+    $('video-title').textContent = (isAudio ? 'Audio' : 'Video') + (yt ? ' · YouTube' : '');
+    var nowWhere = Clip.playsOn(q, state.video.mode);
+    $('video-where').textContent = isAudio
+      ? (q.revealOnTv ? 'Plays on this laptop; the reveal clip plays on the TV' : 'Plays on this laptop, not on the TV')
+      : 'Plays on the TV';
+    $('ctl-audio').hidden = !isAudio;
+    $('playfull').lastChild.textContent = isAudio && q.revealOnTv ? 'Play reveal on the TV' : isAudio ? 'Play reveal clip' : 'Play full clip';
     var v = state.video;
     var pb = state.playback || {};
     $('replay').disabled = !canSend || !ok;
@@ -656,8 +666,10 @@
     var text;
     if (!ok) {
       text = 'Video file missing: see warnings'; cls += ' status-error';
-    } else if (state.displays === 0) {
+    } else if (nowWhere === 'display' && state.displays === 0) {
       text = 'No display connected: nothing is playing'; cls += ' status-warn';
+    } else if (nowWhere === 'control' && !soundHere) {
+      text = 'Sound is off on this page (see the checkbox above); another device must play it'; cls += ' status-warn';
     } else {
       var modeName = (pb.mode || v.mode) === 'full' ? 'Full clip' : 'Question clip';
       text = modeName + ': ' + (pb.status || 'idle') + '  ' + fmt(pb.time) + ' / ' + fmt(pb.duration);
@@ -685,8 +697,9 @@
     } else {
       bar.style.width = '0'; clipEl.style.width = '0';
     }
-    $('video-clips').textContent = 'Question clip ' + (clipText(q.questionClip) || 'whole video') +
-      '   ·   Reveal ' + (clipText(q.revealClip) || 'whole video');
+    var whole = isAudio ? 'whole track' : 'whole video';
+    $('video-clips').textContent = 'Question clip ' + (clipText(q.questionClip) || whole) +
+      '   ·   Reveal ' + (clipText(q.revealClip) || whole);
   }
 
   function renderPrivate(q) {
@@ -718,10 +731,12 @@
       pvg.hidden = q.type !== 'grid';
       drawPreviewGrid();
       var pvv = $('pv-video');
-      pvv.hidden = q.type !== 'video';
-      if (q.type === 'video') {
+      pvv.hidden = !Clip.playable(q);
+      if (Clip.playable(q)) {
         var pb = state.playback || {};
-        pvv.textContent = '🎬 ' + ((pb.mode || state.video.mode) === 'full' ? 'full clip' : 'question clip') +
+        var onTv = Clip.playsOn(q, state.video.mode) === 'display';
+        pvv.textContent = (onTv ? '🎬 ' : '🎵 listening screen · sound on laptop · ') +
+          ((pb.mode || state.video.mode) === 'full' ? 'reveal clip' : 'question clip') +
           ' · ' + (pb.status || 'idle') + ' ' + fmt(pb.time);
       }
     }
@@ -815,6 +830,54 @@
     });
   }
 
+  // ------------------------------------------------------------ audio on this page
+
+  var SOUND_KEY = 'trivia.control.soundHere';
+  var soundHere = (function () {
+    try {
+      var v = localStorage.getItem(SOUND_KEY);
+      if (v !== null) return v === '1';
+    } catch (e) { /* ignore */ }
+    // Default: the laptop running the server plays the sound; other devices don't.
+    return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  })();
+  $('sound-here').checked = soundHere;
+  $('sound-here').addEventListener('change', function () {
+    soundHere = $('sound-here').checked;
+    try { localStorage.setItem(SOUND_KEY, soundHere ? '1' : '0'); } catch (e) { /* ignore */ }
+    render();
+  });
+
+  var ctlMedia = $('ctl-media');
+  var audioDriver = ClipDriver.create({
+    where: 'control',
+    filePlayer: Players.createFilePlayer(ctlMedia),
+    youtubePlayer: function () { return Players.createYouTubePlayer($('ctl-yt'), { controls: false }); },
+    report: function (payload) { if (soundHere) conn.socket.emit('playback', payload); },
+    onShow: function (kind) {
+      $('ctl-yt').hidden = kind !== 'youtube';
+      ctlMedia.hidden = kind !== 'file';
+      showAudioIcon();
+    },
+    mutedHint: 'Playing muted: click anywhere on /control once to enable sound',
+  });
+
+  // The 🎵 icon stands in for a picture: shown for audio-only files, hidden when the file has video.
+  function showAudioIcon() {
+    $('ctl-audio-icon').hidden = !$('ctl-yt').hidden || (!ctlMedia.hidden && ctlMedia.videoWidth > 0);
+  }
+  ctlMedia.addEventListener('loadedmetadata', showAudioIcon);
+  ctlMedia.addEventListener('emptied', showAudioIcon);
+
+  function updateLocalAudio(q) {
+    if (!state) return;
+    audioDriver.update(soundHere ? q : null, state);
+  }
+  // Any click or key press allows sound on this page.
+  ['pointerdown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function () { audioDriver.unlock(); }, true);
+  });
+
   // ------------------------------------------------------------ question sets
 
   var setList = [];
@@ -880,7 +943,7 @@
     switch (key) {
       case ' ':
       case 'ArrowRight':
-        if (q && q.type === 'video' && state.stage === 'answer') send({ type: 'playFull' });
+        if (Clip.playable(q) && state.stage === 'answer') send({ type: 'playFull' });
         else send({ type: 'nextStage' });
         break;
       case 'ArrowLeft': send({ type: 'prevStage' }); break;

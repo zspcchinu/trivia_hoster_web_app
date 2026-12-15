@@ -44,5 +44,31 @@
     return t;
   }
 
-  return { rangeFor: rangeFor, shouldStop: shouldStop, isAtEnd: isAtEnd, resumeTime: resumeTime, STOP_EPS: STOP_EPS };
+  /** Video and audio questions play clips. */
+  function playable(question) {
+    return !!question && (question.type === 'video' || question.type === 'audio');
+  }
+
+  /**
+   * Which page plays the clip: 'display' (the TV) or 'control' (the host's laptop).
+   * Audio questions play on /control so nothing shows on the TV, except a reveal clip
+   * the question wants shown on the TV (revealOnTv).
+   */
+  function playsOn(question, mode) {
+    if (!playable(question)) return null;
+    if (question.type === 'audio') return mode === 'full' && question.revealOnTv ? 'display' : 'control';
+    return 'display';
+  }
+
+  /** { kind: 'file', url } | { kind: 'youtube', id } | null when the media is missing. */
+  function sourceOf(question) {
+    if (!playable(question)) return null;
+    if (question.source === 'youtube') return question.youtube ? { kind: 'youtube', id: question.youtube } : null;
+    return question.media && question.media.url ? { kind: 'file', url: question.media.url } : null;
+  }
+
+  return {
+    rangeFor: rangeFor, shouldStop: shouldStop, isAtEnd: isAtEnd, resumeTime: resumeTime, STOP_EPS: STOP_EPS,
+    playable: playable, playsOn: playsOn, sourceOf: sourceOf,
+  };
 });

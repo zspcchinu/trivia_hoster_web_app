@@ -465,3 +465,12 @@ kbd {
 .grid-help { margin-top: 10px; }
 .pv-grid { flex: 1; min-height: 0; width: 100%; max-height: 62%; display: block; }
 .pv-grid[hidden] { display: none; }
+
+/* ---------- audio questions (sound plays on this page) ---------- */
+.ctl-audio { display: grid; grid-template-columns: 356px 1fr; gap: 16px; align-items: start; margin-bottom: 12px; }
+.ctl-player { position: relative; width: 356px; height: 200px; background: #000; border-radius: 8px; overflow: hidden; }
+.ctl-player video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ctl-yt { position: absolute; inset: 0; }
+.ctl-yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+.ctl-audio-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 56px; pointer-events: none; }
+.ctl-audio-side { display: flex; flex-direction: column; gap: 8px; }

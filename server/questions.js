@@ -12,9 +12,41 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const Grid = require('../public/shared/grid.js');
 
-const TYPES = ['text', 'image', 'video', 'grid'];
+const TYPES = ['text', 'image', 'video', 'grid', 'audio'];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|webm|ogv|mov|mkv)$/i;
+const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba)$/i;
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * YouTube video id from a link or a bare id: youtu.be/ID, youtube.com/watch?v=ID,
+ * /shorts/ID, /embed/ID, /live/ID, music.youtube.com. Returns { id } or { error }.
+ */
+function parseYouTube(input) {
+  if (typeof input !== 'string' || !input.trim()) return { error: 'YouTube link is empty' };
+  const text = input.trim();
+  if (YOUTUBE_ID.test(text)) return { id: text };
+  let url;
+  try {
+    url = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text);
+  } catch {
+    return { error: `"${text}" is not a YouTube link` };
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = url.pathname.split('/')[1];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (url.pathname === '/watch') id = url.searchParams.get('v');
+    else {
+      const m = /^\/(shorts|embed|live|v)\/([^/?#]+)/.exec(url.pathname);
+      if (m) id = m[2];
+    }
+  } else {
+    return { error: `"${text}" is not a YouTube link` };
+  }
+  if (!id || !YOUTUBE_ID.test(id)) return { error: `Could not find the video id in "${text}"` };
+  return { id };
+}
 
 /**
  * Normalizes a media path from questions.json: forward slashes, relative to the media
@@ -161,6 +193,11 @@ function normalizeQuestion(raw, index, mediaDir) {
     highlights,
     imageFile: null,
     videoFile: null,
+    audioFile: null,
+    // Video and audio questions: where the clip comes from. 'file' (media folder) or 'youtube'.
+    source: null,
+    youtube: null, // YouTube video id
+    revealOnTv: false, // audio questions: the reveal clip plays on the TV with picture
     grid: null, // grid questions: starting [cols, rows]
     minPoints: null,
     pointsPerTile: null,
@@ -222,15 +259,37 @@ function normalizeQuestion(raw, index, mediaDir) {
     if (q.points === null) q.points = q.grid[0] * q.grid[1];
     q.pointsPerTile = num('pointsPerTile', 1);
     q.minPoints = Math.min(num('minPoints', 1), q.points);
-  } else if (type === 'video') {
-    resolveMedia('videoFile', VIDEO_EXT, 'a video');
+  } else if (type === 'video' || type === 'audio') {
+    const fileField = type === 'video' ? 'videoFile' : 'audioFile';
+    const hasYouTube = r.youtube !== undefined && r.youtube !== null && r.youtube !== '';
+    if (hasYouTube) {
+      if (r[fileField]) warnings.push(`Both "youtube" and "${fileField}" are set; using YouTube`);
+      q.source = 'youtube';
+      const yt = parseYouTube(String(r.youtube));
+      if (yt.error) {
+        warnings.push(`youtube: ${yt.error}`);
+        q.media = { url: null, thumbUrl: null, ok: false, status: 'invalid' };
+      } else {
+        q.youtube = yt.id;
+        q.media = { url: null, thumbUrl: null, ok: true, status: 'youtube' };
+      }
+    } else {
+      q.source = 'file';
+      if (type === 'video') resolveMedia('videoFile', VIDEO_EXT, 'a video');
+      else resolveMedia('audioFile', new RegExp(AUDIO_EXT.source + '|' + VIDEO_EXT.source, 'i'), 'an audio or video');
+    }
+    const what = type === 'video' ? 'video' : 'audio';
     const qc = normalizeClip(r.questionClip, 'questionClip');
     if (qc.error) warnings.push(qc.error);
-    else if (!qc.clip) warnings.push('questionClip is missing; the question stage will play the whole video');
+    else if (!qc.clip) warnings.push(`questionClip is missing; the question stage will play the whole ${what}`);
     q.questionClip = qc.clip || null;
     const rc = normalizeClip(r.revealClip, 'revealClip');
-    if (rc.error) warnings.push(rc.error + '; the reveal will play the full video');
+    if (rc.error) warnings.push(rc.error + `; the reveal will play the whole ${what}`);
     q.revealClip = rc.clip || null;
+    if (type === 'audio') {
+      if (r.revealOnTv !== undefined && typeof r.revealOnTv !== 'boolean') warnings.push('revealOnTv must be true or false');
+      q.revealOnTv = r.revealOnTv === true;
+    }
   }
 
   return q;
@@ -387,4 +446,6 @@ module.exports = {
   parseTime,
   IMAGE_EXT,
   VIDEO_EXT,
+  AUDIO_EXT,
+  parseYouTube,
 };

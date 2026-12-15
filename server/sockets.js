@@ -5,7 +5,7 @@
 //     handshake auth: { role: 'display' | 'control' }
 //     'cmd'      (control only) { type, ... } with optional ack callback;
 //                { type: 'useSet', name } loads another question set (data/<name>.json)
-//     'playback' (display only) { questionId, cmdSeq, mode, status, time, duration, error }
+//     'playback' (display, or control for audio) { questionId, cmdSeq, mode, status, time, duration, error }
 //   server -> client
 //     'questions' full question payload (on connect and whenever questions.json changes)
 //     'state'     full state snapshot   (on connect and after every change)
@@ -53,9 +53,11 @@ function attachSockets(io, { state, questions, log = console, switchSet = null }
       }
     });
 
+    // Playback reports come from whichever page plays the clip: the TV, or /control for
+    // audio questions (see Clip.playsOn).
     socket.on('playback', (report) => {
-      if (role !== 'display') return;
-      state.reportPlayback(report);
+      if (role !== 'display' && role !== 'control') return;
+      state.reportPlayback(report, role);
     });
 
     socket.on('disconnect', () => {

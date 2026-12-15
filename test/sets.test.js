@@ -275,6 +275,7 @@ test('upload names are checked', () => {
   assert.strictEqual(uploadNameError('photo.JPG'), null);
   assert.strictEqual(uploadNameError('clip.mp4'), null);
   assert.match(uploadNameError('a<b.png'), /not allowed/);
-  assert.match(uploadNameError('notes.txt'), /image and video/);
+  assert.match(uploadNameError('notes.txt'), /picture, video and audio/);
+  assert.strictEqual(uploadNameError('song.mp3'), null);
   assert.match(uploadNameError('x.png '), /dot or space/);
 });

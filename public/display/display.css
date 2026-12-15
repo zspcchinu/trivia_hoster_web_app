@@ -91,14 +91,14 @@ body.revealed .answer {
   border-top-color: #222;
 }
 
-/* Video and grid questions: prompt is a caption above the picture */
-body[data-type="video"] .prompt,
+/* Clips on the TV and grid questions: prompt is a caption above the picture */
+body.tv-clip .prompt,
 body[data-type="grid"] .prompt { flex: 0 0 16vh; }
-body[data-type="video"] .prompt .fit,
+body.tv-clip .prompt .fit,
 body[data-type="grid"] .prompt .fit { font-size: 4.5vmin; }
-body[data-type="video"] .answer,
+body.tv-clip .answer,
 body[data-type="grid"] .answer { height: 14vh; }
-body[data-type="video"] .answer .fit,
+body.tv-clip .answer .fit,
 body[data-type="grid"] .answer .fit { font-size: 6vmin; }
 /* Grid questions: no answer band until the reveal, so the picture gets the room */
 body[data-type="grid"]:not(.revealed) .answer { height: 0; border: 0; }
@@ -107,7 +107,7 @@ body[data-type="grid"]:not(.revealed) .answer { height: 0; border: 0; }
 .grid-wrap[hidden] { display: none; }
 .grid-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Full clip: give the video almost all the space */
-body[data-stage="full"] .prompt { display: none; }
+body.tv-clip[data-stage="full"] .prompt { display: none; }
 
 .video-wrap {
   flex: 1 1 auto;
@@ -117,6 +117,29 @@ body[data-stage="full"] .prompt { display: none; }
   justify-content: center;
 }
 .video-wrap[hidden] { display: none; }
+.video-wrap { position: relative; }
+.yt { position: absolute; inset: 0; }
+.yt iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+/* Audio questions: the sound plays on the host's laptop; the TV shows this */
+.listen {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2vh;
+  padding-bottom: 2vh; color: var(--accent);
+}
+.listen .bars { display: flex; align-items: flex-end; gap: 1.2vmin; height: 12vmin; }
+.listen .bars span {
+  width: 2.2vmin; height: 20%; border-radius: 1vmin; background: currentColor; opacity: 0.85;
+}
+.listen.playing .bars span { animation: eq 900ms ease-in-out infinite; }
+.listen.playing .bars span:nth-child(2) { animation-delay: -700ms; }
+.listen.playing .bars span:nth-child(3) { animation-delay: -300ms; }
+.listen.playing .bars span:nth-child(4) { animation-delay: -800ms; }
+.listen.playing .bars span:nth-child(5) { animation-delay: -150ms; }
+.listen.playing .bars span:nth-child(6) { animation-delay: -550ms; }
+.listen.playing .bars span:nth-child(7) { animation-delay: -400ms; }
+@keyframes eq { 0%, 100% { height: 18%; } 50% { height: 100%; } }
+.listen-label { font-size: 3vmin; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.8; }
+.listen:not(.playing) .listen-label { color: var(--muted); }
 .video-wrap video {
   width: 100%;
   height: 100%;

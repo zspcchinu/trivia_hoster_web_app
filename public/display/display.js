@@ -36,6 +36,14 @@
     el.body.dataset.stage = stage;
     el.body.dataset.type = q ? q.type : '';
     el.body.classList.toggle('revealed', stage === 'answer' || stage === 'full');
+    // The TV plays this clip (video questions; audio questions only for an on-TV reveal).
+    var tvClip = !!q && Clip.playsOn(q, state.video.mode) === 'display';
+    el.body.classList.toggle('tv-clip', tvClip);
+    el.videoWrap.hidden = !tvClip;
+    // Audio played on the host's laptop: the TV shows a listening animation.
+    var listening = !!q && q.type === 'audio' && !tvClip && stage !== 'standby';
+    $('listen').hidden = !listening;
+    $('listen').classList.toggle('playing', listening && !!state.video.playing);
 
     if ((q && q.id) !== currentId) loadQuestion(q);
 
@@ -75,7 +83,6 @@
     } else {
       el.image.removeAttribute('src');
     }
-    el.videoWrap.hidden = !(q && q.type === 'video');
     el.gridWrap.hidden = !(q && q.type === 'grid');
     if (q && q.type === 'grid' && q.media && q.media.url) {
       if (gridImg.getAttribute('src') !== q.media.url) gridImg.src = q.media.url;
@@ -253,7 +260,7 @@
 
   function fitAll() {
     var vmin = Math.min(window.innerWidth, window.innerHeight) / 100;
-    var isVideo = el.body.dataset.type === 'video' || el.body.dataset.type === 'grid';
+    var isVideo = el.body.classList.contains('tv-clip') || el.body.dataset.type === 'grid';
     fitText(el.prompt, el.promptText, (isVideo ? 5 : 9) * vmin, 2 * vmin);
     fitText(el.answer, el.answerText, (isVideo ? 7 : 10) * vmin, 2.5 * vmin);
   }

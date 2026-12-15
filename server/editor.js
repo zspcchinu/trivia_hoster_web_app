@@ -11,7 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const { normalizeDocument, normalizeMediaPath, IMAGE_EXT, VIDEO_EXT } = require('./questions');
+const { normalizeDocument, normalizeMediaPath, IMAGE_EXT, VIDEO_EXT, AUDIO_EXT } = require('./questions');
 const { setNameError, ConflictError, NotFoundError, InvalidError } = require('./sets');
 
 const MAX_MEDIA_FILES = 5000;
@@ -47,13 +47,14 @@ function uploadNameError(name) {
   if (name.length > 120) return 'File name is too long (max 120 characters)';
   if (/[<>:"/\\|?*\u0000-\u001f]/.test(name)) return 'File name contains characters that are not allowed';
   if (/^\.|[. ]$/.test(name)) return 'File name must not start with a dot or end with a dot or space';
-  if (!IMAGE_EXT.test(name) && !VIDEO_EXT.test(name)) return 'Only image and video files can be uploaded';
+  if (!mediaKind(name)) return 'Only picture, video and audio files can be uploaded';
   return null;
 }
 
 function mediaKind(name) {
   if (IMAGE_EXT.test(name)) return 'image';
   if (VIDEO_EXT.test(name)) return 'video';
+  if (AUDIO_EXT.test(name)) return 'audio';
   return null;
 }
 

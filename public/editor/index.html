@@ -42,6 +42,7 @@
         <button class="btn btn-small add-q" type="button" data-type="image">🖼️ Image</button>
         <button class="btn btn-small add-q" type="button" data-type="grid">🧩 Grid</button>
         <button class="btn btn-small add-q" type="button" data-type="video">🎬 Video</button>
+        <button class="btn btn-small add-q" type="button" data-type="audio">🎵 Audio</button>
       </div>
     </aside>
 
@@ -56,6 +57,7 @@
               <button type="button" class="type-btn" data-type="image">🖼️ Image</button>
               <button type="button" class="type-btn" data-type="grid">🧩 Grid reveal</button>
               <button type="button" class="type-btn" data-type="video">🎬 Video</button>
+              <button type="button" class="type-btn" data-type="audio">🎵 Audio</button>
             </div>
             <div class="q-actions">
               <button id="q-up" class="btn btn-small" type="button" title="Move up">↑</button>
@@ -152,16 +154,32 @@
 
           <!-- Video -->
           <section id="sec-video" class="section" hidden>
-            <h3>Video</h3>
-            <div class="media-side">
+            <h3 id="clip-title">Video</h3>
+            <p id="audio-note" class="muted small note" hidden>Audio questions play on the host's laptop (/control), so the TV
+              shows only the prompt and a "Listen…" animation. Any video file or YouTube link works; only its sound is used.</p>
+            <div class="source-pick" role="radiogroup" aria-label="Where the clip comes from">
+              <button type="button" class="type-btn src-btn" data-source="file">📁 File in the media folder</button>
+              <button type="button" class="type-btn src-btn" data-source="youtube">▶ YouTube</button>
+            </div>
+            <div id="src-file" class="media-side">
               <label class="field">
-                <span>File <em>inside the media folder</em></span>
-                <input id="f-video" type="text" data-field="videoFile" placeholder="round2/scene.mp4">
+                <span id="file-label">File <em>inside the media folder</em></span>
+                <input id="f-video" type="text" placeholder="round2/scene.mp4">
               </label>
-              <button class="btn pick-media" type="button" data-kind="video" data-field="videoFile">Choose or upload a video…</button>
+              <button id="pick-clip-file" class="btn" type="button">Choose or upload a video…</button>
+            </div>
+            <div id="src-youtube" class="media-side" hidden>
+              <label class="field">
+                <span>YouTube link <em>or video id</em></span>
+                <input id="f-youtube" type="text" data-field="youtube" placeholder="https://www.youtube.com/watch?v=…">
+              </label>
+              <div id="yt-note" class="muted small note">On the TV, YouTube may briefly show the video's title and channel when the
+                clip starts, and nothing may be put over its player. Use a file from the media folder when the title would give
+                the answer away. YouTube needs internet during the game.</div>
             </div>
             <div id="video-box" class="video-box">
               <video id="video" preload="auto" controls playsinline></video>
+              <div id="ed-yt" class="ed-yt" hidden></div>
               <div class="scrub-row">
                 <span id="v-time" class="v-time">0:00.00 / 0:00.00</span>
                 <button class="btn btn-small step" type="button" data-step="-1" title="Back 1 second (J)">−1s</button>
@@ -183,8 +201,9 @@
                 </div>
               </div>
               <div class="clip" data-clip="revealClip">
-                <div class="clip-title">Reveal clip <em>plays on "Play full clip" after the answer</em>
-                  <label class="check"><input type="checkbox" id="whole-video"> Whole video</label></div>
+                <div class="clip-title">Reveal clip <em id="reveal-hint">plays on "Play full clip" after the answer</em>
+                  <label class="check"><input type="checkbox" id="whole-video"> <span id="whole-label">Whole video</span></label>
+                  <label class="check" id="reveal-tv-wrap" hidden><input type="checkbox" id="f-reveal-tv"> Play it on the TV, with picture</label></div>
                 <div class="clip-row">
                   <label class="field"><span>Start</span><input type="text" class="clip-start" placeholder="0"></label>
                   <button class="btn btn-small set-time" type="button" data-which="start">Set start here</button>
@@ -222,6 +241,7 @@
   <script src="/shared/highlight.js"></script>
   <script src="/shared/clip.js"></script>
   <script src="/shared/grid.js"></script>
+  <script src="/shared/players.js"></script>
   <script src="/editor/editor.js"></script>
 </body>
 </html>

@@ -125,10 +125,10 @@ from also switching to fullscreen.
 | Area | What it does |
 |---|---|
 | **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. |
-| **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. **Full clip**: video questions only, available after the answer is revealed. |
+| **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. **Full clip**: video and audio questions only, available after the answer is revealed. |
 | **Highlights** | Turns on yellow highlighting of the question's highlight phrases on the TV. |
 | **Image** | Click the thumbnail to show the image full size on the TV. **Hide image** returns to the question. |
-| **Video** | **Replay question clip**, **Play/Pause**, **Play full clip**. The status line and progress bar show what the TV is actually playing. |
+| **Video / Audio** | **Replay question clip**, **Play/Pause**, **Play full clip**. The status line and progress bar show what is actually playing. For audio questions the card also holds the player that makes the sound, and a **Play the sound on this page** checkbox (see [Audio questions](#audio-questions)). |
 | **Right column** | The answer and your host notes (only you see these), problems with the current question, and a small preview of what's on the TV right now. |
 
 ### Keyboard shortcuts
@@ -261,6 +261,15 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
       "revealClip":   { "start": 12.5, "end": "0:31" }
     },
     {
+      "id": "name-that-song",
+      "type": "audio",
+      "prompt": "Name this song",
+      "answer": "Never Gonna Give You Up",
+      "youtube": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "questionClip": { "start": 43, "end": 50 },
+      "revealOnTv": true
+    },
+    {
       "id": "mystery-landmark",
       "type": "grid",
       "prompt": "What is hidden under the tiles?",
@@ -278,15 +287,17 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | Field | Required | Notes |
 |---|---|---|
 | `id` | yes | Unique text. Keep it stable, because saved game state refers to it. |
-| `type` | yes | `"text"`, `"image"`, `"video"` or `"grid"`. |
+| `type` | yes | `"text"`, `"image"`, `"video"`, `"audio"` or `"grid"`. |
 | `prompt`, `answer` | yes | Plain text. Line breaks (`\n`) are kept. |
 | `category`, `points`, `hostNotes` | no | `hostNotes` appear only on `/control`. |
 | `highlights` | no | Phrases inside the prompt or answer that the host can highlight. Matching ignores letter case. |
 | `imageFile` | image, grid | Path **relative to `media/`**. |
-| `videoFile` | video | Path **relative to `media/`**. |
-| `questionClip` | video | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
-| `revealClip` | no | The part played by "Play full clip". **If you leave it out, the whole video plays from 0 to the end.** |
-
+| `videoFile` | video | Path **relative to `media/`**. Not needed when `youtube` is set. |
+| `audioFile` | audio | Path **relative to `media/`**. An audio file (MP3, M4A, OGG, WAV, FLAC…) or a video file, of which only the sound is used. Not needed when `youtube` is set. |
+| `youtube` | no | Video and audio questions: play from YouTube instead of a file. A link (`youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…`) or the 11-character video id. See [YouTube](#youtube). |
+| `questionClip` | video, audio | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
+| `revealClip` | no | The part played by "Play full clip". **If you leave it out, the whole video or track plays from 0 to the end.** |
+| `revealOnTv` | no | Audio questions: `true` plays the reveal clip **on the TV, with picture** (e.g. the music video). Default `false`: the reveal plays on the laptop like the question clip. |
 | `grid` | no | Grid questions: starting size as `[columns, rows]`, `"4x3"` or `4` (= 4×4). Default 3×3, up to 10×10. |
 | `points`, `pointsPerTile`, `minPoints` | no | Grid questions: worth `points` (default: one per tile) with one tile open, `pointsPerTile` (default 1) less for each extra tile, never below `minPoints` (default 1). |
 
@@ -306,6 +317,32 @@ picture under see-through tiles, so you can choose what to give away:
 - While a team is answering, the tiles are **frozen** until you judge the buzz. **Reveal answer** uncovers the whole
   picture.
 
+### Audio questions
+
+An audio question plays its sound on the **laptop running `/control`**, not on the TV, so nothing on the TV gives the
+answer away: the TV shows the prompt and a "Listen…" animation. Connect the laptop to speakers, or to the TV's HDMI
+input as a second screen (Windows sends the sound over HDMI too: pick the TV as the sound output).
+
+- The sound plays on every `/control` page that has **Play the sound on this page** ticked. It is on by default on the
+  computer running the server and off on other devices (a phone or tablet with `/control` open), so the sound plays
+  only once. The setting is remembered per device.
+- Browsers block sound until you click the page once. Until then, `/control` plays muted and says so.
+- With `revealOnTv`, **Play full clip** plays the reveal on the TV instead, with picture and sound. Good for a music
+  video once the song has been named.
+
+### YouTube
+
+Video and audio questions can play from YouTube instead of a file in `media/`: in the editor pick **YouTube** as the
+source and paste the link. Clip times work the same way. Things to know:
+
+- **YouTube needs internet** on the TV (video questions) or on the laptop (audio questions).
+- On the TV, YouTube may **briefly show the video's title and channel** when it starts, and its terms don't allow
+  covering the player. When the title would give the answer away, download the clip and use a file instead: choose
+  file or YouTube per question.
+- Some videos can't be embedded (the owner turned it off, or it is age-restricted). `/control` then shows
+  "The owner of this YouTube video does not allow it to be embedded". Use a different upload or a file.
+- Audio questions from YouTube are safe: the player is on the laptop, and the TV shows only the listening screen.
+
 ### Media files
 
 - Put images and videos in **`media/`**. Subfolders are fine.
@@ -314,6 +351,7 @@ picture under see-through tiles, so you can choose what to give away:
   `/control` shows a warning, even on Windows, so a question set made on Windows also works on Linux.
 - Images: JPG, PNG, WebP, GIF or SVG. Thumbnails are generated automatically into `.cache/`.
 - Videos: **MP4 (H.264 video + AAC audio)** plays in every browser. WebM also works in Chrome, Edge and Firefox.
+- Audio: MP3 or M4A play everywhere; OGG, Opus, WAV, FLAC and WebM audio work in Chrome and Edge.
 - Your media files are **not** committed to git (see `.gitignore`). Only the small sample images are.
 
 Missing files, wrong case, bad clip times and similar problems never crash the game. They show as ⚠ warnings on
@@ -329,6 +367,8 @@ there to try that question. The other video file is missing on purpose, to show 
 | `npm` / `node` is not recognized (Windows) | Open a new terminal or restart VS Code after installing Node. |
 | `Port 3000 is already in use` | Another program uses the port, or the server is already running. Use `PORT=4000`. |
 | Video plays with no sound | Click the display page once, or use kiosk mode with `--autoplay-policy=no-user-gesture-required`. `/control` shows "Playing muted" when this happens. |
+| A YouTube clip doesn't play | Check the internet connection. "Does not allow it to be embedded" means the video blocks embedding: use another upload or a file. |
+| No sound for an audio question | The sound comes from the laptop running `/control`: check that **Play the sound on this page** is ticked and click the page once. |
 | "Video format not supported or file missing" | Convert the video to H.264/AAC MP4, and check the path and letter case. |
 | A question shows ⚠ | Open it in `/control`; the right column lists exactly what is wrong. |
 | Start a game from the beginning | Stop the server and delete `state/state.json`. |

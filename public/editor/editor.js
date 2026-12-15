@@ -5,13 +5,14 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩' };
-  var TYPE_NAME = { text: 'Text', image: 'Image', video: 'Video', grid: 'Grid reveal' };
+  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩', audio: '🎵' };
+  var TYPE_NAME = { text: 'Text', image: 'Image', video: 'Video', grid: 'Grid reveal', audio: 'Audio' };
   // Fields that only make sense for some types; dropped when the type changes.
   var TYPE_FIELDS = {
     imageFile: ['image', 'grid'],
     grid: ['grid'], pointsPerTile: ['grid'], minPoints: ['grid'],
-    videoFile: ['video'], questionClip: ['video'], revealClip: ['video'],
+    videoFile: ['video'], audioFile: ['audio'], youtube: ['video', 'audio'],
+    questionClip: ['video', 'audio'], revealClip: ['video', 'audio'], revealOnTv: ['audio'],
   };
   var LAST_SET_KEY = 'trivia.editor.set';
   var LAST_FOLDER_KEY = 'trivia.editor.folder';
@@ -474,11 +475,12 @@
     var isPic = x.type === 'image' || x.type === 'grid';
     $('sec-image').hidden = !isPic;
     $('sec-grid').hidden = x.type !== 'grid';
-    $('sec-video').hidden = x.type !== 'video';
+    var clipType = x.type === 'video' || x.type === 'audio';
+    $('sec-video').hidden = !clipType;
     $('image-title').textContent = x.type === 'grid' ? 'Picture (hidden under the tiles)' : 'Picture';
     if (isPic) renderImage(x);
     if (x.type === 'grid') renderGrid(x); else gridImg.removeAttribute('src');
-    if (x.type === 'video') renderVideo(x); else stopVideo();
+    if (clipType) renderVideo(x); else stopVideo();
     renderWarnings();
   }
 
@@ -517,6 +519,15 @@
         v = v.trim();
       }
       if (field === 'id') autoId.delete(x);
+      if (field === 'youtube') {
+        // Keep the (maybe empty) link: an empty one still means "this clip comes from YouTube".
+        if (readOnly()) return;
+        x.youtube = v;
+        markDirty();
+        renderVideo(x);
+        renderWarnings();
+        return;
+      }
       setField(field, v);
       if (field === 'prompt' && autoId.has(x)) {
         x.id = uniqueId(slug(x.prompt), x);
@@ -524,7 +535,6 @@
       }
       if (field === 'prompt' || field === 'answer') renderHighlights();
       if (field === 'imageFile') renderImage(x);
-      if (field === 'videoFile') renderVideo(x);
       if (field === 'points' || field === 'pointsPerTile' || field === 'minPoints') renderGridValues(x);
       updateListItem();
       renderWarnings();
@@ -728,21 +738,113 @@
   });
   if (window.ResizeObserver) new ResizeObserver(drawGrid).observe($('grid-canvas'));
 
-  // ------------------------------------------------------------------ video
+  // ------------------------------------------------------------------ video / audio clips
 
-  var video = $('video');
+  var videoEl = $('video');
+  var filePlayer = Players.createFilePlayer(videoEl);
+  var ytPlayer = null; // created the first time a YouTube clip is opened
+  var ep = null;       // player in use: filePlayer or ytPlayer
+  var epKey = null;    // what's loaded: 'file:<path>' / 'youtube:<id>'
+  var ytError = null;
   var clipStop = null; // { end } while previewing a clip
   var CLIPS = ['questionClip', 'revealClip'];
 
   function clipEl(name) { return document.querySelector('.clip[data-clip="' + name + '"]'); }
+  function fileField(x) { return x.type === 'audio' ? 'audioFile' : 'videoFile'; }
+  function sourceKind(x) { return x.youtube !== undefined ? 'youtube' : 'file'; }
+
+  /** YouTube id from a link or id (same rules as the server). */
+  function youtubeId(text) {
+    text = String(text || '').trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(text)) return text;
+    try {
+      var u = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'https://' + text);
+      var host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+      var id = null;
+      if (host === 'youtu.be') id = u.pathname.split('/')[1];
+      else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+        if (u.pathname === '/watch') id = u.searchParams.get('v');
+        else { var m = /^\/(shorts|embed|live|v)\/([^/?#]+)/.exec(u.pathname); if (m) id = m[2]; }
+      }
+      return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function youtube() {
+    if (!ytPlayer) {
+      ytPlayer = Players.createYouTubePlayer($('ed-yt'), { controls: true });
+      ytPlayer.on(function (ev, detail) {
+        if (ev === 'error') { ytError = detail; showYtError(); }
+        if (ev === 'canplay' || ev === 'playing') { if (ytError) { ytError = null; showYtError(); } updateTime(); }
+      });
+    }
+    return ytPlayer;
+  }
+
+  function showYtError() {
+    var box = $('yt-note');
+    box.className = 'muted small note';
+    if (ytError) {
+      box.className = 'warnings error note';
+      box.textContent = ytError + '. Pick another video or use a file from the media folder.';
+    } else {
+      box.textContent = 'On the TV, YouTube may briefly show the video\'s title and channel when the clip starts, and nothing ' +
+        'may be put over its player. Use a file from the media folder when the title would give the answer away. ' +
+        'YouTube needs internet during the game.';
+    }
+  }
+
+  function loadClipSource(x) {
+    var key = null;
+    if (sourceKind(x) === 'youtube') {
+      var id = youtubeId(x.youtube);
+      if (id) key = 'youtube:' + id;
+    } else if (x[fileField(x)]) {
+      key = 'file:' + x[fileField(x)];
+    }
+    if (key === epKey) return;
+    if (ep) ep.unload();
+    clipStop = null;
+    ep = null;
+    epKey = key;
+    ytError = null;
+    showYtError();
+    if (!key) return;
+    if (key.indexOf('youtube:') === 0) {
+      ep = youtube();
+      ep.load(key.slice(8));
+    } else {
+      ep = filePlayer;
+      ep.load(mediaUrl(key.slice(5)));
+    }
+  }
 
   function renderVideo(x) {
-    var want = x.videoFile ? mediaUrl(x.videoFile) : '';
-    if ((video.getAttribute('src') || '') !== want) {
-      clipStop = null;
-      if (want) video.src = want; else { video.removeAttribute('src'); video.load(); }
-    }
-    $('video-box').hidden = !want;
+    var isAudio = x.type === 'audio';
+    var src = sourceKind(x);
+    $('clip-title').textContent = isAudio ? 'Audio' : 'Video';
+    $('audio-note').hidden = !isAudio;
+    document.querySelectorAll('.src-btn').forEach(function (b) { b.classList.toggle('on', b.dataset.source === src); });
+    $('src-file').hidden = src !== 'file';
+    $('src-youtube').hidden = src !== 'youtube';
+    $('file-label').innerHTML = (isAudio ? 'Audio or video file' : 'Video file') + ' <em>inside the media folder</em>';
+    $('pick-clip-file').textContent = isAudio ? 'Choose or upload an audio file…' : 'Choose or upload a video…';
+    $('f-video').placeholder = isAudio ? 'music/song.mp3' : 'round2/scene.mp4';
+    if (document.activeElement !== $('f-video')) $('f-video').value = x[fileField(x)] ? String(x[fileField(x)]) : '';
+    $('whole-label').textContent = isAudio ? 'Whole track' : 'Whole video';
+    $('reveal-tv-wrap').hidden = !isAudio;
+    $('f-reveal-tv').checked = x.revealOnTv === true;
+    $('reveal-hint').textContent = isAudio
+      ? (x.revealOnTv ? 'plays on the TV, with picture, after the answer' : 'plays on the laptop after the answer')
+      : 'plays on "Play full clip" after the answer';
+
+    loadClipSource(x);
+    $('video-box').hidden = !epKey;
+    videoEl.hidden = !(ep && ep.kind === 'file');
+    $('ed-yt').hidden = !(ep && ep.kind === 'youtube');
+
     CLIPS.forEach(function (name) {
       var el = clipEl(name);
       var c = x[name] && typeof x[name] === 'object' ? x[name] : null;
@@ -757,9 +859,44 @@
   }
 
   function stopVideo() {
-    if (!video.paused) video.pause();
+    if (ep && !ep.paused()) ep.pause();
     clipStop = null;
   }
+
+  document.querySelectorAll('.src-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var x = q();
+      if (!x || readOnly() || sourceKind(x) === b.dataset.source) return;
+      if (b.dataset.source === 'youtube') {
+        if (x[fileField(x)] && !confirm('Use YouTube instead of the file "' + x[fileField(x)] + '"?')) return;
+        delete x[fileField(x)];
+        x.youtube = '';
+      } else {
+        if (x.youtube && !confirm('Use a file from the media folder instead of the YouTube link?')) return;
+        delete x.youtube;
+      }
+      markDirty();
+      renderVideo(x);
+      renderWarnings();
+      if (b.dataset.source === 'youtube') $('f-youtube').focus();
+    });
+  });
+
+  $('f-video').addEventListener('input', function () {
+    var x = q();
+    if (!x) return;
+    setField(fileField(x), $('f-video').value.trim());
+    renderVideo(x);
+    renderWarnings();
+  });
+
+  $('f-reveal-tv').addEventListener('change', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    if ($('f-reveal-tv').checked) x.revealOnTv = true; else delete x.revealOnTv;
+    markDirty();
+    renderVideo(x);
+  });
 
   function setClipValue(name, which, value) {
     var x = q();
@@ -784,8 +921,8 @@
     });
     el.querySelectorAll('.set-time').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (!video.src || !isFinite(video.currentTime)) return;
-        var t = round2(video.currentTime);
+        if (!ep) return;
+        var t = round2(ep.time());
         setClipValue(name, b.dataset.which, t);
         el.querySelector('.clip-' + b.dataset.which).value = String(t);
         el.querySelector('.clip-' + b.dataset.which).classList.remove('field-error');
@@ -794,12 +931,16 @@
     });
     el.querySelector('.play-clip').addEventListener('click', function () {
       var x = q();
-      if (!x || !video.src) return;
-      var range = Clip.rangeFor({ questionClip: parsedClip(x.questionClip), revealClip: parsedClip(x.revealClip) },
-        name === 'revealClip' ? 'full' : 'question', video.duration);
-      video.currentTime = range.start;
-      clipStop = isFinite(range.end) ? { end: range.end } : null;
-      video.play().catch(function () { toast('The browser blocked playback. Click the video once, then try again.', true); });
+      if (!x || !ep) return;
+      var p = ep;
+      p.ready().then(function () {
+        var range = Clip.rangeFor({ questionClip: parsedClip(x.questionClip), revealClip: parsedClip(x.revealClip) },
+          name === 'revealClip' ? 'full' : 'question', p.duration());
+        p.seek(range.start);
+        clipStop = isFinite(range.end) ? { end: range.end } : null;
+        var r = p.play();
+        if (r && r.catch) r.catch(function () { toast('The browser blocked playback. Click the player once, then try again.', true); });
+      }).catch(function (err) { toast(err.message, true); });
     });
   });
 
@@ -817,7 +958,8 @@
       delete x.revealClip;
     } else {
       var qc = parsedClip(x.questionClip);
-      var end = isFinite(video.duration) ? round2(video.duration) : qc && isFinite(qc.end) ? qc.end : 10;
+      var d = ep && ep.duration();
+      var end = d ? round2(d) : qc && isFinite(qc.end) ? qc.end : 10;
       x.revealClip = { start: qc ? qc.start : 0, end: end };
     }
     markDirty();
@@ -830,16 +972,17 @@
   });
 
   function step(seconds) {
-    if (!video.src) return;
-    video.pause();
+    if (!ep) return;
+    ep.pause();
     clipStop = null;
-    var d = isFinite(video.duration) ? video.duration : Infinity;
-    video.currentTime = Math.max(0, Math.min(d, video.currentTime + seconds));
+    var d = ep.duration() || Infinity;
+    ep.seek(Math.max(0, Math.min(d, ep.time() + seconds)));
+    setTimeout(updateTime, 150);
   }
 
-  video.addEventListener('keydown', function (e) {
+  videoEl.addEventListener('keydown', function (e) {
     var k = e.key;
-    if (k === 'k' || k === 'K') { e.preventDefault(); if (video.paused) video.play(); else video.pause(); }
+    if (k === 'k' || k === 'K') { e.preventDefault(); if (videoEl.paused) videoEl.play(); else videoEl.pause(); }
     else if (k === 'j' || k === 'J') { e.preventDefault(); step(-1); }
     else if (k === 'l' || k === 'L') { e.preventDefault(); step(1); }
     else if (k === ',') { e.preventDefault(); step(-0.04); }
@@ -847,20 +990,22 @@
   });
 
   function updateTime() {
-    $('v-time').textContent = fmtTime(video.currentTime || 0) + ' / ' + fmtTime(video.duration);
+    $('v-time').textContent = ep ? fmtTime(ep.time() || 0) + ' / ' + fmtTime(ep.duration() || NaN) : '–';
   }
 
   (function tick() {
-    if (clipStop && !video.paused && Clip.shouldStop(video.currentTime, clipStop)) {
-      video.pause();
-      video.currentTime = clipStop.end;
+    if (ep && clipStop && !ep.paused() && Clip.shouldStop(ep.time(), clipStop)) {
+      ep.pause();
+      ep.seek(clipStop.end);
       clipStop = null;
     }
-    if (!video.paused) updateTime();
+    if (ep && !ep.paused()) updateTime();
     requestAnimationFrame(tick);
   })();
-  ['seeked', 'loadedmetadata', 'pause', 'timeupdate'].forEach(function (ev) { video.addEventListener(ev, updateTime); });
-  video.addEventListener('seeking', function () { if (video.paused) clipStop = null; });
+  ['seeked', 'loadedmetadata', 'pause', 'timeupdate'].forEach(function (ev) { videoEl.addEventListener(ev, updateTime); });
+  videoEl.addEventListener('seeking', function () { if (videoEl.paused) clipStop = null; });
+  // YouTube has no seek events; refresh the readout now and then while paused.
+  setInterval(function () { if (ep && ep.kind === 'youtube') updateTime(); }, 500);
 
   // ------------------------------------------------------------------ media browser
 
@@ -869,12 +1014,16 @@
   document.querySelectorAll('.pick-media').forEach(function (b) {
     b.addEventListener('click', function () { openMedia(b.dataset.kind, b.dataset.field); });
   });
+  $('pick-clip-file').addEventListener('click', function () {
+    var x = q();
+    if (x) openMedia(x.type === 'audio' ? 'audio' : 'video', fileField(x));
+  });
 
   function openMedia(kind, field) {
     media.kind = kind;
     media.field = field;
-    $('md-title').textContent = kind === 'video' ? 'Choose a video' : 'Choose a picture';
-    $('md-file').accept = kind === 'video' ? 'video/*,.mkv,.mov' : 'image/*';
+    $('md-title').textContent = kind === 'video' ? 'Choose a video' : kind === 'audio' ? 'Choose an audio or video file' : 'Choose a picture';
+    $('md-file').accept = kind === 'video' ? 'video/*,.mkv,.mov' : kind === 'audio' ? 'audio/*,video/*,.mkv,.mov,.opus,.flac' : 'image/*';
     var currentFile = q() && q()[field] ? String(q()[field]) : '';
     var folder = currentFile.indexOf('/') !== -1 ? currentFile.slice(0, currentFile.lastIndexOf('/')) : '';
     var last = '';
@@ -901,12 +1050,13 @@
     var term = $('md-search').value.trim().toLowerCase();
     var currentFile = q() && q()[media.field] ? String(q()[media.field]) : '';
     var files = media.files.filter(function (f) {
-      return f.kind === media.kind && (!term || f.path.toLowerCase().indexOf(term) !== -1);
+      var ok = media.kind === 'audio' ? f.kind === 'audio' || f.kind === 'video' : f.kind === media.kind;
+      return ok && (!term || f.path.toLowerCase().indexOf(term) !== -1);
     });
     list.innerHTML = '';
     if (!files.length) {
       list.innerHTML = '<div class="md-empty muted">' + (term ? 'No matching files.' :
-        'No ' + (media.kind === 'video' ? 'videos' : 'pictures') + ' in the media folder yet. Upload some above.') + '</div>';
+        'No ' + (media.kind === 'video' ? 'videos' : media.kind === 'audio' ? 'audio or video files' : 'pictures') + ' in the media folder yet. Upload some above.') + '</div>';
       return;
     }
     var lastFolder = null;
@@ -932,7 +1082,7 @@
         img.src = '/thumbs/' + f.path.split('/').map(encodeURIComponent).join('/');
         thumb.appendChild(img);
       } else {
-        thumb.textContent = '🎬';
+        thumb.textContent = f.kind === 'audio' ? '🎵' : '🎬';
       }
       var name = document.createElement('div');
       name.className = 'md-name';
@@ -949,9 +1099,10 @@
     $('media-dialog').close();
     if (!x || readOnly()) return;
     setField(media.field, path);
-    var input = media.field === 'videoFile' ? $('f-video') : $('f-image');
+    var clipFile = media.field === 'videoFile' || media.field === 'audioFile';
+    var input = clipFile ? $('f-video') : $('f-image');
     input.value = path;
-    if (media.field === 'videoFile') renderVideo(x); else { renderImage(x); if (x.type === 'grid') renderGrid(x); }
+    if (clipFile) renderVideo(x); else { renderImage(x); if (x.type === 'grid') renderGrid(x); }
     renderWarnings();
     scheduleCheck();
   }
@@ -982,6 +1133,7 @@
   function kindOf(name) {
     if (/\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i.test(name)) return 'image';
     if (/\.(mp4|m4v|webm|ogv|mov|mkv)$/i.test(name)) return 'video';
+    if (/\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba)$/i.test(name)) return 'audio';
     return null;
   }
 
@@ -1001,7 +1153,9 @@
       $('md-progress').hidden = true;
       return refreshMedia();
     }).then(function () {
-      var match = uploaded.filter(function (u) { return u.kind === media.kind; });
+      var match = uploaded.filter(function (u) {
+        return u.kind === media.kind || (media.kind === 'audio' && u.kind === 'video');
+      });
       if (uploaded.length) toast('Uploaded ' + uploaded.length + ' file' + (uploaded.length === 1 ? '' : 's'));
       // One file of the right kind: use it straight away.
       if (match.length === 1 && uploaded.length === 1) chooseMedia(match[0].path);

@@ -126,7 +126,22 @@
       </section>
 
       <section id="video-card" class="card" hidden>
-        <h3>Video</h3>
+        <div class="card-head">
+          <h3 id="video-title">Video</h3>
+          <span id="video-where" class="muted small"></span>
+        </div>
+        <!-- Audio questions play here, on the host's laptop, so nothing shows on the TV -->
+        <div id="ctl-audio" class="ctl-audio" hidden>
+          <div class="ctl-player">
+            <video id="ctl-media" playsinline preload="auto"></video>
+            <div id="ctl-yt" class="ctl-yt" hidden></div>
+            <div id="ctl-audio-icon" class="ctl-audio-icon">🎵</div>
+          </div>
+          <div class="ctl-audio-side">
+            <label class="check"><input type="checkbox" id="sound-here"> 🔊 Play the sound on this page</label>
+            <div class="muted small">Turn this off on any other device that has /control open, so the sound plays only once.</div>
+          </div>
+        </div>
         <div class="video-buttons">
           <button id="replay" class="btn" type="button"><span class="key">R</span>Replay question clip</button>
           <button id="playpause" class="btn" type="button"><span class="key">P</span><span class="label">Play</span></button>
@@ -218,6 +233,9 @@
   <script src="/shared/socket-client.js"></script>
   <script src="/shared/highlight.js"></script>
   <script src="/shared/grid.js"></script>
+  <script src="/shared/clip.js"></script>
+  <script src="/shared/players.js"></script>
+  <script src="/shared/clip-driver.js"></script>
   <script src="/control/gamepad-core.js"></script>
   <script src="/control/gamepads.js"></script>
   <script src="/control/control.js"></script>

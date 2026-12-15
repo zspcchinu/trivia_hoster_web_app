@@ -9,6 +9,7 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const { defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams } = require('./teams');
 const Grid = require('../public/shared/grid.js');
+const Clip = require('../public/shared/clip.js');
 
 const STAGES = ['standby', 'question', 'answer', 'full'];
 const PLAYBACK_STATUSES = ['idle', 'loading', 'ready', 'playing', 'paused', 'ended', 'error'];
@@ -47,7 +48,7 @@ function idlePlayback(questionId = null) {
 /** Stages available for a question, in order. "full" only exists for video questions. */
 function stagesFor(q) {
   if (!q) return ['standby'];
-  return q.type === 'video' ? STAGES : STAGES.slice(0, 3);
+  return Clip.playable(q) ? STAGES : STAGES.slice(0, 3);
 }
 
 function bumpVideo(state, changes) {
@@ -101,7 +102,7 @@ function setStage(state, stage, q) {
   } else if (stage === 'answer' || stage === 'full') {
     next.buzzer = closeRound(state);
   }
-  if (q && q.type === 'video') {
+  if (Clip.playable(q)) {
     const from = state.stage;
     if (stage === 'standby') {
       if (state.video.playing) next.video = bumpVideo(state, { playing: false });
@@ -127,7 +128,7 @@ function applyCommand(state, cmd, questions) {
   if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string') return state;
   const q = state.questionId ? questions.get(state.questionId) : null;
   const list = questions.list();
-  const teamResult = applyTeamCommand(state, cmd, q, (s) => (q && q.type === 'video' ? pauseVideo(s) : s));
+  const teamResult = applyTeamCommand(state, cmd, q, (s) => (Clip.playable(q) ? pauseVideo(s) : s));
   if (teamResult !== undefined) return teamResult;
 
   switch (cmd.type) {
@@ -175,18 +176,18 @@ function applyCommand(state, cmd, questions) {
       return next;
     }
     case 'replayClip': {
-      if (!q || q.type !== 'video') return state;
+      if (!Clip.playable(q)) return state;
       const next = { ...state, video: bumpVideo(state, { mode: 'question', playing: true, position: null }) };
       if (state.stage === 'standby' || state.stage === 'full') next.stage = state.stage === 'full' ? 'answer' : 'question';
       return next;
     }
     case 'playPause': {
-      if (!q || q.type !== 'video' || state.stage === 'standby') return state;
+      if (!Clip.playable(q) || state.stage === 'standby') return state;
       return { ...state, video: bumpVideo(state, { playing: !state.video.playing }) };
     }
     case 'playFull': {
       // Only after the answer has been revealed.
-      if (!q || q.type !== 'video' || (state.stage !== 'answer' && state.stage !== 'full')) return state;
+      if (!Clip.playable(q) || (state.stage !== 'answer' && state.stage !== 'full')) return state;
       return {
         ...state,
         stage: 'full',
@@ -250,9 +251,15 @@ function sanitizeGrid(raw, q) {
  * command are ignored. Ending/pausing on the display clears `playing` WITHOUT a new
  * cmdSeq (it's a report, not a command).
  */
-function applyPlayback(state, report) {
+function applyPlayback(state, report, from, questions) {
   if (!report || typeof report !== 'object') return state;
   if (report.questionId !== state.questionId) return state;
+  // Only the page that plays the current clip (TV or host laptop) may report on it.
+  if (from && questions) {
+    const q = questions.get(state.questionId);
+    const where = Clip.playsOn(q, report.mode === 'full' ? 'full' : 'question');
+    if (where && where !== from) return state;
+  }
   const status = PLAYBACK_STATUSES.includes(report.status) ? report.status : 'idle';
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const playback = {
@@ -340,8 +347,8 @@ class StateStore extends EventEmitter {
     return this._set(applyCommand(this.state, cmd, this.questions));
   }
 
-  reportPlayback(report) {
-    return this._set(applyPlayback(this.state, report));
+  reportPlayback(report, from) {
+    return this._set(applyPlayback(this.state, report, from, this.questions));
   }
 
   setDisplays(count) {

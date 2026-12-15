@@ -185,6 +185,13 @@ function normalizeQuestion(raw, index, mediaDir) {
     else warnings.push(`points "${r.points}" is not a number; ignored`);
   }
 
+  // Points taken off a team for a wrong answer (default 0).
+  let penalty = null;
+  if (r.penalty !== undefined && r.penalty !== null) {
+    if (typeof r.penalty === 'number' && Number.isFinite(r.penalty) && r.penalty >= 0) penalty = r.penalty;
+    else warnings.push(`penalty "${r.penalty}" must be a number of points (0 or more); ignored`);
+  }
+
   let highlights = [];
   if (r.highlights !== undefined) {
     if (!Array.isArray(r.highlights)) {
@@ -214,6 +221,7 @@ function normalizeQuestion(raw, index, mediaDir) {
     tags, // private labels for grouping questions on /control and /editor
 
     points,
+    penalty,
     prompt,
     answer,
     hostNotes: str(r.hostNotes),

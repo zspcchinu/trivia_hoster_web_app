@@ -156,3 +156,32 @@ test('teams and settings survive sanitizing; junk is repaired', () => {
   assert.match(junk.teams[0].color, /^#[0-9a-f]{6}$/i);
   assert.strictEqual(junk.buzzer.winner, null);
 });
+
+test('judging with points typed on /control, and the question penalty for wrong answers', () => {
+  const qs = [
+    { id: 'p', type: 'text', points: 3, penalty: 2 },
+    { id: 'n', type: 'text' },
+  ];
+  const questions = { get: (id) => qs.find((q) => q.id === id) || null, list: () => qs };
+  const run = (s, ...cmds) => cmds.reduce((st, c) => applyCommand(st, c, questions), s);
+  const scoreOf = (s, id) => s.teams.find((t) => t.id === id).score;
+  let s = run(defaultState(), { type: 'addTeam' }, { type: 'addTeam' }, { type: 'addTeam' });
+  const [a, b, c] = s.teams.map((t) => t.id);
+  s = run(s, { type: 'select', id: 'p' }, { type: 'stage', stage: 'question' });
+  // Wrong with the question's penalty.
+  s = run(s, { type: 'buzz', teamId: a }, { type: 'judge', result: 'wrong' });
+  assert.strictEqual(scoreOf(s, a), -2);
+  assert.strictEqual(s.buzzer.result.points, -2);
+  // Wrong with a typed penalty, then correct with typed points.
+  s = run(s, { type: 'buzz', teamId: b }, { type: 'judge', result: 'wrong', points: 0.5 });
+  assert.strictEqual(scoreOf(s, b), -0.5);
+  s = run(s, { type: 'buzz', teamId: c }, { type: 'judge', result: 'correct', points: 10 });
+  assert.strictEqual(scoreOf(s, c), 10);
+  assert.strictEqual(s.buzzer.result.points, 10);
+  // Junk points fall back to the question's; no penalty by default.
+  s = run(s, { type: 'select', id: 'n' }, { type: 'stage', stage: 'question' });
+  s = run(s, { type: 'buzz', teamId: a }, { type: 'judge', result: 'wrong', points: 'lots' });
+  assert.deepStrictEqual([scoreOf(s, a), s.buzzer.result.points], [-2, 0]);
+  s = run(s, { type: 'buzz', teamId: b }, { type: 'judge', result: 'correct', points: Infinity });
+  assert.strictEqual(scoreOf(s, b), 4.5);
+});

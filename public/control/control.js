@@ -406,8 +406,62 @@
     $('buzz-reset').disabled = !canSend || !(b.winner || b.order.length || b.lockedOut.length || b.result);
     $('auto-open').checked = !!state.settings.autoOpenBuzzers;
     $('auto-open').disabled = !canSend;
-    $('judge-correct').lastChild.textContent = 'Correct (+' + currentPoints(q) + ')';
+    var pts = judgePoints(q);
+    ['correct', 'wrong'].forEach(function (kind) {
+      var box = $(kind + '-points');
+      box.disabled = !canSend || !q;
+      box.placeholder = q ? String(pts[kind + 'Default']) : '';
+      if (document.activeElement !== box) box.value = q ? String(pts[kind]) : '';
+      box.classList.toggle('edited', q && pointEdits[kind] != null && pointEdits[kind] !== pts[kind + 'Default']);
+    });
+    $('judge-correct').lastChild.textContent = 'Correct (' + signed(pts.correct) + ')';
+    $('judge-wrong').lastChild.textContent = pts.wrong ? 'Wrong (' + signed(-pts.wrong) + ')' : 'Wrong';
   }
+
+  // ------------------------------------------------- points for this judgement
+  // The boxes under Correct / Wrong start at the question's points and penalty. A typed
+  // value is used until another question is selected; an empty box means the question's.
+
+  var pointEdits = { qid: null, correct: null, wrong: null };
+
+  function judgePoints(q) {
+    var id = q ? q.id : null;
+    if (pointEdits.qid !== id) pointEdits = { qid: id, correct: null, wrong: null };
+    var correctDefault = q ? currentPoints(q) : 0;
+    var wrongDefault = q && typeof q.penalty === 'number' ? q.penalty : 0;
+    return {
+      correctDefault: correctDefault,
+      wrongDefault: wrongDefault,
+      correct: pointEdits.correct != null ? pointEdits.correct : correctDefault,
+      wrong: pointEdits.wrong != null ? pointEdits.wrong : wrongDefault,
+    };
+  }
+
+  function signed(n) { return (n < 0 ? '−' + -n : '+' + n); }
+
+  function judge(result) {
+    var pts = judgePoints(current());
+    send({ type: 'judge', result: result, points: result === 'correct' ? pts.correct : pts.wrong });
+  }
+
+  ['correct', 'wrong'].forEach(function (kind) {
+    var box = $(kind + '-points');
+    box.addEventListener('input', function () {
+      judgePoints(current());
+      var v = box.value.trim();
+      var n = v === '' ? null : Number(v);
+      if (n !== null && !isFinite(n)) return;
+      if (kind === 'wrong' && n !== null) n = Math.abs(n);
+      pointEdits[kind] = n;
+      render();
+    });
+    box.addEventListener('keydown', function (e) {
+      // Enter judges with these points, if a team is answering; Esc leaves the box.
+      if (e.key === 'Enter') { e.preventDefault(); box.blur(); if (!$('judge-' + kind).disabled) judge(kind); }
+      else if (e.key === 'Escape') { e.preventDefault(); box.blur(); }
+    });
+    box.addEventListener('blur', function () { render(); });
+  });
 
   /** Gap behind the first buzz: "+31 ms" for close calls, "+2.4 s" for later ones. */
   function delta(at, first) {
@@ -933,8 +987,8 @@
   onClick('prev-q', function () { requestSelect(neighbour(-1)); });
   onClick('next-q', function () { requestSelect(neighbour(1)); });
   onClick('buzz-toggle', function () { send({ type: 'buzzerToggle' }); });
-  onClick('judge-correct', function () { send({ type: 'judge', result: 'correct' }); });
-  onClick('judge-wrong', function () { send({ type: 'judge', result: 'wrong' }); });
+  onClick('judge-correct', function () { judge('correct'); });
+  onClick('judge-wrong', function () { judge('wrong'); });
   onClick('buzz-reset', function () { send({ type: 'buzzerReset' }); });
   $('auto-open').addEventListener('change', function (e) { send({ type: 'setAutoOpenBuzzers', on: e.target.checked }); });
   $('add-team').addEventListener('submit', function (e) {
@@ -1096,8 +1150,8 @@
         else if (pendingId) { clearPending(); render(); } else send({ type: 'standby' });
         break;
       case 'b': case 'B': send({ type: 'buzzerToggle' }); break;
-      case 'c': case 'C': send({ type: 'judge', result: 'correct' }); break;
-      case 'x': case 'X': send({ type: 'judge', result: 'wrong' }); break;
+      case 'c': case 'C': judge('correct'); break;
+      case 'x': case 'X': judge('wrong'); break;
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9': {
         var t = state && state.teams[Number(key) - 1];
         if (t) buzzTeam(t.id, Date.now());

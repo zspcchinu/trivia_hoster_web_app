@@ -181,7 +181,10 @@ before the game. Pairings are remembered by this browser. If a controller was un
    and the winning controller rumbles where supported. `/control` lists everyone who buzzed, in order, with the
    time gap behind the winner.
 3. Press **Correct** (`C`) to add the question's `points` (5 if the question has none) to that team, or
-   **Wrong** (`X`) to lock that team out and reopen the buzzers for everyone else.
+   **Wrong** (`X`) to take off the question's `penalty` (0 if none), lock that team out and reopen the buzzers
+   for everyone else. The **Points** and **Points lost** boxes under the buttons start at those values; change
+   them to give a different amount (e.g. half points). A changed box is outlined and stays until you select
+   another question; clear it to go back to the question's value. **Enter** in a box judges with it.
 4. **Reveal answer** closes the buzzers. Moving to another question starts a fresh round.
 
 Things to know about controllers in browsers:
@@ -293,6 +296,7 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | `id` | yes | Unique text. Keep it stable, because saved game state refers to it. |
 | `type` | yes | `"text"`, `"image"`, `"video"`, `"audio"` or `"grid"`. |
 | `prompt`, `answer` | yes | Plain text. Line breaks (`\n`) are kept. |
+| `penalty` | no | Points taken off a team for a wrong answer. Default 0. |
 | `category`, `points`, `hostNotes` | no | The category and points show on the TV above the question. `hostNotes` appear only on `/control`. |
 | `tags` | no | Labels to group questions, e.g. `["round 1", "easy"]` (or `"round 1, easy"`). Only you see them: `/control` and the editor can filter the list by tag. Letter case is ignored when matching. |
 | `highlights` | no | Phrases inside the prompt or answer that the host can highlight. Matching ignores letter case. |

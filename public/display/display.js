@@ -203,9 +203,10 @@
     if (flashing && !winner) {
       var t = teamById(res.teamId);
       bannerTeam.textContent = t.name;
+      var pts = function (n) { return n + (Math.abs(n) === 1 ? ' point' : ' points'); };
       bannerSub.textContent = res.kind === 'correct'
-        ? '✓ Correct · +' + res.points + (res.points === 1 ? ' point' : ' points')
-        : '✗ Wrong · others can buzz';
+        ? '✓ Correct · ' + (res.points < 0 ? '−' + pts(-res.points) : '+' + pts(res.points))
+        : '✗ Wrong · ' + (res.points ? '−' + pts(-res.points) + ' · ' : '') + 'others can buzz';
       banner.classList.add('on', res.kind);
     } else if (winner) {
       banner.style.background = winner.color;

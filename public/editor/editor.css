@@ -125,7 +125,7 @@ fieldset:disabled .btn, fieldset:disabled .type-btn { pointer-events: none; opac
 .field > span:first-child { font-size: 13px; font-weight: 600; }
 .inline { display: flex; align-items: center; gap: 8px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.grid4 { display: grid; grid-template-columns: 1.4fr 0.6fr 1fr 0.4fr; gap: 14px; }
+.grid4 { display: grid; grid-template-columns: 1.3fr 0.6fr 0.8fr 1fr; gap: 14px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-left: 12px; }
 .hl-preview { margin: -4px 0 14px; font-size: 13px; color: var(--muted); }
 .hl-preview .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; margin: 2px 4px 2px 0; border: 1px solid #3a3f48; }

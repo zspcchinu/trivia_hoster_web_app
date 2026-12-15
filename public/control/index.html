@@ -74,8 +74,18 @@
         <div id="buzz-hint" class="muted small buzz-hint" hidden>Each team's first press in a round is listed, however late. Repeat presses are ignored.</div>
         <div class="buzz-buttons">
           <button id="buzz-toggle" class="btn" type="button"><span class="key">B</span><span class="label">Open buzzers</span></button>
-          <button id="judge-correct" class="btn btn-ok" type="button"><span class="key">C</span>Correct</button>
-          <button id="judge-wrong" class="btn btn-bad" type="button"><span class="key">X</span>Wrong</button>
+          <div class="judge-col">
+            <button id="judge-correct" class="btn btn-ok" type="button"><span class="key">C</span>Correct</button>
+            <label class="pts-box" title="Points given for a correct answer. Starts at the question's points; clear it to go back to them.">
+              <span>Points</span><input id="correct-points" type="number" step="any" inputmode="decimal">
+            </label>
+          </div>
+          <div class="judge-col">
+            <button id="judge-wrong" class="btn btn-bad" type="button"><span class="key">X</span>Wrong</button>
+            <label class="pts-box" title="Points taken off for a wrong answer. Starts at the question's penalty (0 if none); clear it to go back to it.">
+              <span>Points lost</span><input id="wrong-points" type="number" step="any" min="0" inputmode="decimal">
+            </label>
+          </div>
           <button id="buzz-reset" class="btn" type="button" title="Clear the winner and lockouts for this question">Reset round</button>
         </div>
         <label class="check"><input type="checkbox" id="auto-open"> Open buzzers automatically when a question is shown</label>

@@ -21,6 +21,16 @@ function questionPoints(q, state) {
   return q && q.points != null ? q.points : DEFAULT_POINTS;
 }
 
+/** Points taken off for a wrong answer when the host doesn't change it (default 0). */
+function questionPenalty(q) {
+  return q && typeof q.penalty === 'number' ? q.penalty : 0;
+}
+
+/** Points the host typed on /control for this judgement, or null to use the question's. */
+function hostPoints(v) {
+  return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e6 ? v : null;
+}
+
 function defaultBuzzer() {
   return {
     open: false,      // accepting buzzes
@@ -144,7 +154,8 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
       if (!winner || (cmd.result !== 'correct' && cmd.result !== 'wrong')) return state;
       const resultSeq = b.resultSeq + 1;
       if (cmd.result === 'correct') {
-        const points = questionPoints(q, state);
+        const typed = hostPoints(cmd.points);
+        const points = typed !== null ? round(typed) : questionPoints(q, state);
         return {
           ...state,
           teams: state.teams.map((x) => (x.id === winner.id ? { ...x, score: round(x.score + points) } : x)),
@@ -152,18 +163,22 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
           buzzer: { ...b, open: false, winner: null, result: { teamId: winner.id, kind: 'correct', points, seq: resultSeq }, resultSeq },
         };
       }
-      // Wrong: lock this team out and let the others buzz again.
+      // Wrong: take off the penalty (cmd.points: points lost), lock this team out and let
+      // the others buzz again.
+      const typedPenalty = hostPoints(cmd.points);
+      const penalty = typedPenalty !== null ? round(typedPenalty) : questionPenalty(q);
       const lockedOut = [...b.lockedOut, winner.id];
       const anyoneLeft = state.teams.some((t) => !lockedOut.includes(t.id));
       return {
         ...state,
+        teams: penalty ? state.teams.map((x) => (x.id === winner.id ? { ...x, score: round(x.score - penalty) } : x)) : state.teams,
         buzzer: {
           ...b,
           open: anyoneLeft,
           winner: null,
           order: [],
           lockedOut,
-          result: { teamId: winner.id, kind: 'wrong', points: 0, seq: resultSeq },
+          result: { teamId: winner.id, kind: 'wrong', points: penalty ? -penalty : 0, seq: resultSeq },
           resultSeq,
         },
       };
@@ -212,4 +227,4 @@ function sanitizeTeams(raw) {
 }
 
 module.exports = {
-  questionPoints, TEAM_COLORS, MAX_TEAMS, defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams };
+  questionPoints, questionPenalty, TEAM_COLORS, MAX_TEAMS, defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams };

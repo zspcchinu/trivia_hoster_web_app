@@ -346,7 +346,13 @@ kbd {
 .buzz-order { margin: 0 0 12px; padding-left: 22px; color: var(--muted); }
 .buzz-order:empty { display: none; }
 .buzz-order li { margin: 2px 0; }
-.buzz-buttons { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+.buzz-buttons { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap: 12px; margin-bottom: 10px; align-items: start; }
+.judge-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pts-box { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.pts-box span { white-space: nowrap; }
+.pts-box input { flex: 1; min-width: 0; width: 100%; font: inherit; font-size: 15px; padding: 5px 8px; border-radius: 6px; border: 1px solid #3a3f48; background: #14161a; color: inherit; }
+.pts-box input.edited { border-color: var(--warn); background: #2a2210; }
+.pts-box input:disabled { opacity: 0.5; }
 .btn-ok { border-color: #2e7d4f; }
 .btn-ok:not(:disabled) { background: #173826; }
 .btn-bad { border-color: #8a2d2d; }

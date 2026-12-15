@@ -258,14 +258,29 @@
     }
 
     // Stage buttons
+    // Video and audio questions: "Reveal answer" plays the reveal clip, and the answer text has
+    // its own button, so either can be shown without the other.
+    var clipQ = Clip.playable(q);
+    var textShown = stage === 'answer' || (stage === 'full' && !!state.answerText);
     document.querySelectorAll('.stage').forEach(function (b) {
       var s = b.dataset.stage;
-      b.classList.toggle('on', s === stage);
-      var allowed = s === 'standby' || (q && (s !== 'full' || Clip.playable(q)));
-      if (s === 'full' && Clip.playable(q)) allowed = stage === 'answer' || stage === 'full';
+      var on = s === stage;
+      var allowed = s === 'standby' || !!q;
+      if (clipQ && s === 'answer') {
+        on = stage === 'full';
+        allowed = stage !== 'standby';
+      } else if (s === 'text') {
+        on = textShown;
+        allowed = clipQ && stage !== 'standby';
+      }
+      b.classList.toggle('on', on);
       b.disabled = !canSend || !allowed;
-      b.hidden = s === 'full' && !Clip.playable(q);
+      b.hidden = s === 'text' && !clipQ;
     });
+    var revealBtn = document.querySelector('.stage[data-stage="answer"]');
+    revealBtn.textContent = clipQ ? 'Reveal answer (clip)' : 'Reveal answer';
+    revealBtn.title = clipQ ? 'Plays the reveal clip; the answer text stays hidden until you show it' : '';
+    $('answer-text').querySelector('.label').textContent = textShown ? 'Hide answer text' : 'Show answer text';
 
     // Highlights
     var hl = $('highlights');
@@ -728,7 +743,7 @@
     $('replay').disabled = !canSend || !ok;
     $('playpause').disabled = !canSend || !ok || stage === 'standby';
     $('playpause').querySelector('.label').textContent = v.playing ? 'Pause' : 'Play';
-    $('playfull').disabled = !canSend || !ok || !(stage === 'answer' || stage === 'full');
+    $('playfull').disabled = !canSend || !ok || stage === 'standby';
 
     var st = $('video-status');
     var cls = 'status-line';
@@ -794,7 +809,7 @@
     if (showImg && img.getAttribute('src') !== q.media.thumbUrl) img.src = q.media.thumbUrl;
     if (!standby && q) {
       $('pv-prompt').innerHTML = stage === 'full' ? '' : Highlight.render(q.prompt, q.highlights, state.highlights);
-      $('pv-answer').innerHTML = stage === 'answer' || stage === 'full'
+      $('pv-answer').innerHTML = stage === 'answer' || (stage === 'full' && state.answerText)
         ? Highlight.render(q.answer, q.highlights, state.highlights) : '';
       var pvg = $('pv-grid');
       pvg.hidden = q.type !== 'grid';
@@ -843,7 +858,11 @@
   document.querySelectorAll('.stage').forEach(function (b) {
     b.addEventListener('click', function () {
       b.blur();
-      send(b.dataset.stage === 'full' ? { type: 'playFull' } : { type: 'stage', stage: b.dataset.stage });
+      var s = b.dataset.stage;
+      var q = state && state.questionId ? byId.get(state.questionId) : null;
+      if (s === 'text') send({ type: 'answerText' });
+      else if (s === 'answer' && Clip.playable(q)) send({ type: 'playFull' });
+      else send({ type: 'stage', stage: s });
     });
   });
   onClick('highlights', function () { send({ type: 'toggleHighlights' }); });
@@ -1012,8 +1031,7 @@
     switch (key) {
       case ' ':
       case 'ArrowRight':
-        if (Clip.playable(q) && state.stage === 'answer') send({ type: 'playFull' });
-        else send({ type: 'nextStage' });
+        send({ type: 'nextStage' });
         break;
       case 'ArrowLeft': send({ type: 'prevStage' }); break;
       case 'ArrowUp': if (!e.repeat) requestSelect(neighbour(-1)); break;
@@ -1035,6 +1053,7 @@
       case 'r': case 'R': send({ type: 'replayClip' }); break;
       case 'p': case 'P': send({ type: 'playPause' }); break;
       case 'f': case 'F': send({ type: 'playFull' }); break;
+      case 'a': case 'A': send({ type: 'answerText' }); break;
       case 'g': case 'G': revealRandomTile(); break;
       case 'u': case 'U': send({ type: 'gridUndo' }); break;
       default: handled = false;

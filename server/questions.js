@@ -224,7 +224,7 @@ function normalizeQuestion(raw, index, mediaDir) {
     // Video and audio questions: where the clip comes from. 'file' (media folder) or 'youtube'.
     source: null,
     youtube: null, // YouTube video id
-    revealOnTv: false, // audio questions: the reveal clip plays on the TV with picture
+    revealOnTv: false, // audio questions: the reveal clip plays on the TV with picture (default true for audio; false: on the laptop)
     grid: null, // grid questions: starting [cols, rows]
     minPoints: null,
     pointsPerTile: null,
@@ -315,7 +315,7 @@ function normalizeQuestion(raw, index, mediaDir) {
     q.revealClip = rc.clip || null;
     if (type === 'audio') {
       if (r.revealOnTv !== undefined && typeof r.revealOnTv !== 'boolean') warnings.push('revealOnTv must be true or false');
-      q.revealOnTv = r.revealOnTv === true;
+      q.revealOnTv = r.revealOnTv !== false;
     }
   }
 

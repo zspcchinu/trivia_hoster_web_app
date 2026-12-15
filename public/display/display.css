@@ -108,6 +108,8 @@ body[data-type="grid"]:not(.revealed) .answer { height: 0; border: 0; }
 .grid-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Full clip: give the video almost all the space */
 body.tv-clip[data-stage="full"] .prompt { display: none; }
+/* ...and until the answer text is shown, the space under it too */
+body.tv-clip[data-stage="full"]:not(.revealed) .answer { height: 0; border: 0; }
 
 .video-wrap {
   flex: 1 1 auto;

@@ -964,9 +964,9 @@
     if (document.activeElement !== $('f-video')) $('f-video').value = x[fileField(x)] ? String(x[fileField(x)]) : '';
     $('whole-label').textContent = isAudio ? 'Whole track' : 'Whole video';
     $('reveal-tv-wrap').hidden = !isAudio;
-    $('f-reveal-tv').checked = x.revealOnTv === true;
+    $('f-reveal-tv').checked = x.revealOnTv !== false;
     $('reveal-hint').textContent = isAudio
-      ? (x.revealOnTv ? 'plays on the TV, with picture, after the answer' : 'plays on the laptop after the answer')
+      ? (x.revealOnTv !== false ? 'plays on the TV, with picture, after the answer' : 'plays on the laptop after the answer')
       : 'plays on "Play full clip" after the answer';
 
     loadClipSource(x);
@@ -1024,7 +1024,7 @@
   $('f-reveal-tv').addEventListener('change', function () {
     var x = q();
     if (!x || readOnly()) return;
-    if ($('f-reveal-tv').checked) x.revealOnTv = true; else delete x.revealOnTv;
+    if ($('f-reveal-tv').checked) delete x.revealOnTv; else x.revealOnTv = false;
     markDirty();
     renderVideo(x);
   });

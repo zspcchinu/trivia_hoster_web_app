@@ -53,7 +53,7 @@
           <button class="btn stage" data-stage="standby" type="button"><span class="key">Esc</span>Standby</button>
           <button class="btn stage" data-stage="question" type="button">Show question</button>
           <button class="btn stage" data-stage="answer" type="button">Reveal answer</button>
-          <button class="btn stage" data-stage="full" type="button" title="Video questions only">Full clip</button>
+          <button id="answer-text" class="btn stage" data-stage="text" type="button" title="Video and audio questions: show the answer text on the TV, with or without the reveal clip"><span class="key">A</span><span class="label">Show answer text</span></button>
         </div>
         <div class="row">
           <button id="highlights" class="btn toggle" type="button" aria-pressed="false"><span class="key">H</span>Highlights: <b>off</b></button>
@@ -222,7 +222,8 @@
     <span><kbd>G</kbd>/<kbd>U</kbd> grid tile/undo</span>
     <span><kbd>R</kbd> replay clip</span>
     <span><kbd>P</kbd> play/pause</span>
-    <span><kbd>F</kbd> full clip</span>
+    <span><kbd>F</kbd> reveal clip</span>
+    <span><kbd>A</kbd> answer text</span>
     <span><kbd>B</kbd> buzzers open/close</span>
     <span><kbd>C</kbd> correct</span>
     <span><kbd>X</kbd> wrong</span>

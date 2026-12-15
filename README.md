@@ -125,17 +125,17 @@ from also switching to fullscreen.
 | Area | What it does |
 |---|---|
 | **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. If the set has tags, the menu above the list shows only the questions with one tag; **Previous/Next** (and `↑`/`↓`) then skip the others. The choice is remembered per set. |
-| **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. **Full clip**: video and audio questions only, available after the answer is revealed. |
+| **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. For **video and audio questions**, **Reveal answer (clip)** plays the reveal clip *without* the answer text, and **Show answer text** (`A`) shows or hides the text on its own: during the clip it appears under the clip, otherwise on its own. So you can reveal the clip, the text, or both. |
 | **Highlights** | Turns on yellow highlighting of the question's highlight phrases on the TV. |
 | **Image** | Click the thumbnail to show the image full size on the TV. **Hide image** returns to the question. |
-| **Video / Audio** | **Replay question clip**, **Play/Pause**, **Play full clip**. The status line and progress bar show what is actually playing. For audio questions the card also holds the player that makes the sound, and a **Play the sound on this page** checkbox (see [Audio questions](#audio-questions)). |
+| **Video / Audio** | **Replay question clip**, **Play/Pause**, **Play reveal clip** (same as Reveal answer (clip)). The status line and progress bar show what is actually playing. For audio questions the card also holds the player that makes the sound, and a **Play the sound on this page** checkbox (see [Audio questions](#audio-questions)). |
 | **Right column** | The answer and your host notes (only you see these), problems with the current question, and a small preview of what's on the TV right now. |
 
 ### Keyboard shortcuts
 
 | Key | Action |
 |---|---|
-| `Space` or `→` | Next stage: question, then answer, then full clip for videos |
+| `Space` or `→` | Next stage: question, then answer. Video and audio questions: question, then the reveal clip, then the answer text under it |
 | `←` | Previous stage |
 | `↓` / `↑` | Next / previous question (press again to confirm while a question is showing) |
 | `Esc` | Standby (also cancels a pending question switch) |
@@ -143,7 +143,8 @@ from also switching to fullscreen.
 | `I` | Show/hide the full image |
 | `R` | Replay the question clip |
 | `P` | Play / pause the video |
-| `F` | Play the full clip |
+| `F` | Play the reveal clip |
+| `A` | Video and audio questions: show / hide the answer text |
 | `G` | Grid questions: uncover a random covered tile |
 | `U` | Grid questions: undo the last uncovered tile |
 | `B` | Open / close the buzzers |
@@ -298,8 +299,8 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | `audioFile` | audio | Path **relative to `media/`**. An audio file (MP3, M4A, OGG, WAV, FLAC…) or a video file, of which only the sound is used. Not needed when `youtube` is set. |
 | `youtube` | no | Video and audio questions: play from YouTube instead of a file. A link (`youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…`) or the 11-character video id. See [YouTube](#youtube). |
 | `questionClip` | video, audio | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
-| `revealClip` | no | The part played by "Play full clip". **If you leave it out, the whole video or track plays from 0 to the end.** |
-| `revealOnTv` | no | Audio questions: `true` plays the reveal clip **on the TV, with picture** (e.g. the music video). Default `false`: the reveal plays on the laptop like the question clip. |
+| `revealClip` | no | The part played by **Reveal answer (clip)**. **If you leave it out, the whole video or track plays from 0 to the end.** |
+| `revealOnTv` | no | Audio questions: where the reveal clip plays. Default `true`: **on the TV, with picture** (e.g. the music video). `false`: on the laptop, like the question clip. |
 | `grid` | no | Grid questions: starting size as `[columns, rows]`, `"4x3"` or `4` (= 4×4). Default 3×3, up to 10×10. |
 | `points`, `pointsPerTile`, `minPoints` | no | Grid questions: worth `points` (default: one per tile) with one tile open, `pointsPerTile` (default 1) less for each extra tile, never below `minPoints` (default 1). |
 
@@ -329,8 +330,9 @@ input as a second screen (Windows sends the sound over HDMI too: pick the TV as 
   computer running the server and off on other devices (a phone or tablet with `/control` open), so the sound plays
   only once. The setting is remembered per device.
 - Browsers block sound until you click the page once. Until then, `/control` plays muted and says so.
-- With `revealOnTv`, **Play full clip** plays the reveal on the TV instead, with picture and sound. Good for a music
-  video once the song has been named.
+- **Reveal answer (clip)** plays the reveal clip **on the TV, with picture and sound**, e.g. the music video once the
+  song has been named. To keep the reveal on the laptop as well, untick **Play it on the TV** in the editor
+  (`"revealOnTv": false`).
 
 ### YouTube
 

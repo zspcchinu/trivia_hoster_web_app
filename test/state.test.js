@@ -81,13 +81,50 @@ test('video commands bump cmdSeq and set mode/playing', () => {
   s = run(s, { type: 'replayClip' });
   assert.deepStrictEqual([s.video.mode, s.video.playing, s.video.position], ['question', true, null]);
 
-  assert.strictEqual(run(s, { type: 'playFull' }), s, 'full clip only after the answer is revealed');
-  s = run(s, { type: 'stage', stage: 'answer' }, { type: 'playFull' });
-  assert.deepStrictEqual([s.stage, s.video.mode, s.video.playing], ['full', 'full', true]);
+  // The reveal clip can play straight from the question, without the answer text.
+  s = run(s, { type: 'playFull' });
+  assert.deepStrictEqual([s.stage, s.video.mode, s.video.playing, s.answerText], ['full', 'full', true, false]);
   s = run(s, { type: 'prevStage' });
-  assert.deepStrictEqual([s.stage, s.video.playing], ['answer', false]);
+  assert.deepStrictEqual([s.stage, s.video.playing], ['question', false]);
+  // After the text answer, the reveal clip keeps the text up.
+  s = run(s, { type: 'stage', stage: 'answer' }, { type: 'playFull' });
+  assert.deepStrictEqual([s.stage, s.video.mode, s.video.playing, s.answerText], ['full', 'full', true, true]);
   s = run(s, { type: 'standby' });
-  assert.strictEqual(s.stage, 'standby');
+  assert.deepStrictEqual([s.stage, s.answerText], ['standby', false]);
+  assert.strictEqual(run(s, { type: 'playFull' }), s, 'no reveal clip from standby');
+});
+
+test('answer text is separate from the reveal clip for video and audio questions', () => {
+  let s = run(at('v'), { type: 'stage', stage: 'question' });
+  // Space: question → reveal clip (no text) → reveal clip + text → stays.
+  s = run(s, { type: 'nextStage' });
+  assert.deepStrictEqual([s.stage, s.video.mode, s.answerText], ['full', 'full', false]);
+  s = run(s, { type: 'nextStage' });
+  assert.deepStrictEqual([s.stage, s.answerText], ['full', true]);
+  assert.strictEqual(run(s, { type: 'nextStage' }), s);
+  // Toggling the text during the clip leaves the clip alone.
+  const seq = s.video.cmdSeq;
+  s = run(s, { type: 'answerText' });
+  assert.deepStrictEqual([s.stage, s.answerText, s.video.cmdSeq], ['full', false, seq]);
+  s = run(s, { type: 'answerText', on: true });
+  assert.strictEqual(s.answerText, true);
+  // Back: hide the text first, then leave the clip.
+  s = run(s, { type: 'prevStage' });
+  assert.deepStrictEqual([s.stage, s.answerText], ['full', false]);
+  s = run(s, { type: 'prevStage' });
+  assert.strictEqual(s.stage, 'question');
+  // From the question, the text alone: the answer stage, with no reveal clip.
+  s = run(s, { type: 'answerText' });
+  assert.deepStrictEqual([s.stage, s.video.mode], ['answer', 'question']);
+  s = run(s, { type: 'answerText' });
+  assert.strictEqual(s.stage, 'question');
+  // Replay from the reveal clip goes back to the question while the text is hidden.
+  s = run(s, { type: 'playFull' }, { type: 'replayClip' });
+  assert.deepStrictEqual([s.stage, s.video.mode, s.answerText], ['question', 'question', false]);
+  // Text questions keep the old order.
+  let t = run(at('t'), { type: 'nextStage' }, { type: 'nextStage' });
+  assert.strictEqual(t.stage, 'answer');
+  assert.strictEqual(run(t, { type: 'nextStage' }), t);
 });
 
 test('replayClip from standby shows the question', () => {

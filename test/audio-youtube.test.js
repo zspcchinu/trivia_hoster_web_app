@@ -73,7 +73,7 @@ test('audio questions accept audio files, video files or YouTube', (t) => {
   assert.strictEqual(mp3.source, 'file');
   assert.strictEqual(mp3.audioFile, 'music/song.mp3');
   assert.deepStrictEqual(mp3.warnings, []);
-  assert.strictEqual(mp3.revealOnTv, false);
+  assert.strictEqual(mp3.revealOnTv, true); // default: the reveal plays on the TV
 
   const mp4 = normalizeQuestion({ ...base, id: 'b', audioFile: 'clips/clip.mp4', revealOnTv: true }, 0, fx.mediaDir);
   assert.deepStrictEqual(mp4.warnings, [], 'a video file works for audio');
@@ -85,7 +85,7 @@ test('audio questions accept audio files, video files or YouTube', (t) => {
   const pic = normalizeQuestion({ ...base, id: 'd', audioFile: 'pics/red.svg', revealOnTv: 'yes' }, 0, fx.mediaDir);
   assert.ok(pic.warnings.some((w) => w.includes('audio or video')));
   assert.ok(pic.warnings.some((w) => w.includes('revealOnTv')));
-  assert.strictEqual(pic.revealOnTv, false);
+  assert.strictEqual(pic.revealOnTv, true);
 
   const noClip = normalizeQuestion({ id: 'e', type: 'audio', prompt: 'p', answer: 'a', youtube: ID }, 0, fx.mediaDir);
   assert.ok(noClip.warnings.some((w) => w.includes('whole audio')));

@@ -56,7 +56,7 @@
    */
   function playsOn(question, mode) {
     if (!playable(question)) return null;
-    if (question.type === 'audio') return mode === 'full' && question.revealOnTv ? 'display' : 'control';
+    if (question.type === 'audio') return mode === 'full' && question.revealOnTv !== false ? 'display' : 'control';
     return 'display';
   }
 

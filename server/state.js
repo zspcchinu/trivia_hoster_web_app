@@ -23,6 +23,9 @@ function defaultState() {
     stage: 'standby',
     highlights: false,
     imageShown: false,
+    // Video and audio questions: the answer text is shown during the reveal clip ("full" stage).
+    // In the "answer" stage the text is always shown.
+    answerText: false,
     // Video command for the display. cmdSeq increases on every new command so a display
     // acts on it exactly once; mode/playing/position let a freshly loaded display restore
     // what should be on screen.
@@ -63,6 +66,7 @@ function selectQuestion(state, id, q) {
     stage: 'standby',
     highlights: false,
     imageShown: false,
+    answerText: false,
     video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
     playback: idlePlayback(id),
     buzzer: { ...defaultBuzzer(), resultSeq: state.buzzer.resultSeq },
@@ -77,6 +81,7 @@ function clearSelection(state) {
     stage: 'standby',
     highlights: false,
     imageShown: false,
+    answerText: false,
     grid: null,
     video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
     playback: idlePlayback(null),
@@ -96,6 +101,8 @@ function pauseVideo(state) {
 function setStage(state, stage, q) {
   if (!stagesFor(q).includes(stage) || stage === state.stage) return state;
   const next = { ...state, stage };
+  // The answer text stays up when the reveal clip starts after it; otherwise it starts hidden.
+  next.answerText = stage === 'full' && (state.stage === 'answer' || (state.stage === 'full' && state.answerText));
   // Buzzer: the round starts when the question first appears and ends at the reveal.
   if (stage === 'question' && state.stage === 'standby' && buzzerUntouched(state.buzzer)) {
     next.buzzer = startRound(state);
@@ -111,12 +118,34 @@ function setStage(state, stage, q) {
       next.video = bumpVideo(state, { mode: 'question', playing: true, position: null });
     } else if (stage === 'full') {
       next.video = bumpVideo(state, { mode: 'full', playing: true, position: null });
+    } else if (from === 'full' && stage === 'question') {
+      // Back to the question: the question clip again, paused at its start.
+      next.video = bumpVideo(state, { mode: 'question', playing: false, position: null });
     } else if (from === 'full') {
-      // Leaving the full clip (back to answer/question) pauses it.
+      // Leaving the full clip for the answer pauses it.
       if (state.video.playing) next.video = bumpVideo(state, { playing: false });
     }
   }
   return next;
+}
+
+/**
+ * Space / arrow keys for video and audio questions:
+ *   standby → question → reveal clip → reveal clip + answer text
+ * (the answer stage, text without the clip, steps on to the reveal clip).
+ */
+function stepClipQuestion(state, dir, q) {
+  const st = state.stage;
+  if (dir > 0) {
+    if (st === 'standby') return setStage(state, 'question', q);
+    if (st === 'question' || st === 'answer') return setStage(state, 'full', q);
+    if (st === 'full' && !state.answerText) return { ...state, answerText: true };
+    return state;
+  }
+  if (st === 'full' && state.answerText) return { ...state, answerText: false };
+  if (st === 'full' || st === 'answer') return setStage(state, 'question', q);
+  if (st === 'question') return setStage(state, 'standby', q);
+  return state;
 }
 
 /**
@@ -152,6 +181,7 @@ function applyCommand(state, cmd, questions) {
       return setStage(state, 'standby', q);
     case 'nextStage':
     case 'prevStage': {
+      if (Clip.playable(q)) return stepClipQuestion(state, cmd.type === 'nextStage' ? 1 : -1, q);
       const stages = stagesFor(q);
       const i = stages.indexOf(state.stage);
       const j = i + (cmd.type === 'nextStage' ? 1 : -1);
@@ -178,7 +208,9 @@ function applyCommand(state, cmd, questions) {
     case 'replayClip': {
       if (!Clip.playable(q)) return state;
       const next = { ...state, video: bumpVideo(state, { mode: 'question', playing: true, position: null }) };
-      if (state.stage === 'standby' || state.stage === 'full') next.stage = state.stage === 'full' ? 'answer' : 'question';
+      if (state.stage === 'standby') next.stage = 'question';
+      // From the reveal clip: back to the question, or to the answer if its text was shown.
+      if (state.stage === 'full') { next.stage = state.answerText ? 'answer' : 'question'; next.answerText = false; }
       return next;
     }
     case 'playPause': {
@@ -186,13 +218,20 @@ function applyCommand(state, cmd, questions) {
       return { ...state, video: bumpVideo(state, { playing: !state.video.playing }) };
     }
     case 'playFull': {
-      // Only after the answer has been revealed.
-      if (!Clip.playable(q) || (state.stage !== 'answer' && state.stage !== 'full')) return state;
-      return {
-        ...state,
-        stage: 'full',
-        video: bumpVideo(state, { mode: 'full', playing: true, position: null }),
-      };
+      // Plays the reveal clip; it reveals the answer without the answer text.
+      if (!Clip.playable(q) || state.stage === 'standby') return state;
+      if (state.stage !== 'full') return setStage(state, 'full', q);
+      return { ...state, video: bumpVideo(state, { mode: 'full', playing: true, position: null }) };
+    }
+    case 'answerText': {
+      // Shows or hides the answer text. During the reveal clip it is shown under the clip;
+      // otherwise showing it goes to the answer stage and hiding it back to the question.
+      if (!q) return state;
+      const shown = state.stage === 'answer' || (state.stage === 'full' && state.answerText);
+      const on = typeof cmd.on === 'boolean' ? cmd.on : !shown;
+      if (on === shown) return state;
+      if (state.stage === 'full') return { ...state, answerText: on };
+      return setStage(state, on ? 'answer' : 'question', q);
     }
     case 'gridReveal':
     case 'gridSize':
@@ -290,6 +329,7 @@ function sanitizeState(raw, questions) {
   if (stagesFor(q).includes(raw.stage)) s.stage = raw.stage;
   s.highlights = raw.highlights === true;
   s.imageShown = raw.imageShown === true && !!q && q.type === 'image';
+  s.answerText = raw.answerText === true && s.stage === 'full';
   const v = raw.video && typeof raw.video === 'object' ? raw.video : {};
   s.video = {
     mode: v.mode === 'full' ? 'full' : 'question',

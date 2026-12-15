@@ -35,7 +35,7 @@
 
     el.body.dataset.stage = stage;
     el.body.dataset.type = q ? q.type : '';
-    el.body.classList.toggle('revealed', stage === 'answer' || stage === 'full');
+    el.body.classList.toggle('revealed', stage === 'answer' || (stage === 'full' && !!state.answerText));
     // The TV plays this clip (video questions; audio questions only for an on-TV reveal).
     var tvClip = !!q && Clip.playsOn(q, state.video.mode) === 'display';
     el.body.classList.toggle('tv-clip', tvClip);

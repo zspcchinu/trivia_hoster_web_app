@@ -30,6 +30,7 @@
     onState: function (s) {
       var setChanged = !state || state.activeSet !== s.activeSet;
       state = s;
+      if (setChanged) { loadTagFilter(); renderList(); }
       render();
       if (setChanged) loadSets();
     },
@@ -88,18 +89,82 @@
   function neighbour(delta) {
     if (!questions.length) return null;
     // Always relative to the selected question, so pressing the same arrow again confirms.
+    // With a tag filter on, it moves through the matching questions only.
     var base = state && state.questionId;
     var idx = questions.findIndex(function (q) { return q.id === base; });
-    var next = idx === -1 ? (delta > 0 ? 0 : questions.length - 1) : idx + delta;
-    return questions[next] ? questions[next].id : null;
+    if (delta > 0) {
+      for (var i = idx + 1; i < questions.length; i++) if (matchesTag(questions[i])) return questions[i].id;
+    } else {
+      for (var j = (idx === -1 ? questions.length : idx) - 1; j >= 0; j--) if (matchesTag(questions[j])) return questions[j].id;
+    }
+    return null;
   }
+
+  // ------------------------------------------------------------ tag filter
+
+  var tagFilter = ''; // '' = all questions; otherwise a tag (letter case ignored)
+
+  function tagKey() { return 'trivia.control.tag.' + ((state && state.activeSet) || ''); }
+
+  function loadTagFilter() {
+    try { tagFilter = localStorage.getItem(tagKey()) || ''; } catch (e) { tagFilter = ''; }
+  }
+
+  function matchesTag(q) {
+    if (!tagFilter) return true;
+    var want = tagFilter.toLowerCase();
+    return (q.tags || []).some(function (t) { return t.toLowerCase() === want; });
+  }
+
+  /** Every tag in the set with how many questions have it, in first-seen order. */
+  function allTags() {
+    var seen = new Map();
+    questions.forEach(function (q) {
+      (q.tags || []).forEach(function (t) {
+        var k = t.toLowerCase();
+        if (seen.has(k)) seen.get(k).count++;
+        else seen.set(k, { name: t, count: 1 });
+      });
+    });
+    return Array.from(seen.values());
+  }
+
+  function renderTagFilter() {
+    var tags = allTags();
+    var sel = $('tag-filter');
+    if (tagFilter && !tags.some(function (t) { return t.name.toLowerCase() === tagFilter.toLowerCase(); })) tagFilter = '';
+    sel.hidden = !tags.length;
+    sel.innerHTML = '';
+    var all = document.createElement('option');
+    all.value = '';
+    all.textContent = 'All tags';
+    sel.appendChild(all);
+    tags.forEach(function (t) {
+      var o = document.createElement('option');
+      o.value = t.name;
+      o.textContent = t.name + ' (' + t.count + ')';
+      sel.appendChild(o);
+    });
+    var cur = tags.find(function (t) { return t.name.toLowerCase() === tagFilter.toLowerCase(); });
+    sel.value = cur ? cur.name : '';
+    sel.classList.toggle('on', !!tagFilter);
+  }
+
+  $('tag-filter').addEventListener('change', function () {
+    tagFilter = this.value;
+    try { if (tagFilter) localStorage.setItem(tagKey(), tagFilter); else localStorage.removeItem(tagKey()); } catch (e) { /* ignore */ }
+    renderList();
+    updateList();
+  });
 
   // ------------------------------------------------------------ rendering
 
   function renderList() {
     var list = $('list');
     list.innerHTML = '';
-    $('count').textContent = '(' + questions.length + ')';
+    renderTagFilter();
+    var shown = questions.filter(matchesTag).length;
+    $('count').textContent = '(' + (tagFilter ? shown + ' of ' : '') + questions.length + ')';
     questions.forEach(function (q, i) {
       var li = document.createElement('li');
       li.className = 'qitem';
@@ -108,8 +173,11 @@
       li.innerHTML =
         '<span class="qicon" aria-label="' + q.type + '">' + (TYPE_ICON[q.type] || '•') + '</span>' +
         '<span class="qtext"><div class="qcat">' + Highlight.escapeHtml((i + 1) + '. ' + (q.category || q.type)) + '</div>' +
-        '<div class="qprompt">' + Highlight.escapeHtml(q.prompt || '(no prompt)') + '</div></span>' +
+        '<div class="qprompt">' + Highlight.escapeHtml(q.prompt || '(no prompt)') + '</div>' +
+        ((q.tags || []).length ? '<div class="qtags">' + q.tags.map(function (t) { return '<span class="tag">' + Highlight.escapeHtml(t) + '</span>'; }).join('') + '</div>' : '') +
+        '</span>' +
         '<span class="qflags"></span>';
+      li.hidden = !matchesTag(q) && q.id !== (state && state.questionId);
       li.addEventListener('click', function () { requestSelect(q.id); });
       list.appendChild(li);
     });
@@ -120,6 +188,7 @@
     Array.prototype.forEach.call($('list').children, function (li) {
       var q = byId.get(li.dataset.id);
       var isCur = li.dataset.id === liveId;
+      li.hidden = !!q && !matchesTag(q) && !isCur; // the live question stays visible
       li.classList.toggle('live', isCur);
       li.classList.toggle('pending', li.dataset.id === pendingId);
       var flags = '';

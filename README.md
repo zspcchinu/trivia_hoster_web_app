@@ -124,7 +124,7 @@ from also switching to fullscreen.
 
 | Area | What it does |
 |---|---|
-| **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. |
+| **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. If the set has tags, the menu above the list shows only the questions with one tag; **Previous/Next** (and `↑`/`↓`) then skip the others. The choice is remembered per set. |
 | **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. **Full clip**: video and audio questions only, available after the answer is revealed. |
 | **Highlights** | Turns on yellow highlighting of the question's highlight phrases on the TV. |
 | **Image** | Click the thumbnail to show the image full size on the TV. **Hide image** returns to the question. |
@@ -238,6 +238,7 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
       "id": "capital-australia",
       "type": "text",
       "category": "Geography",
+      "tags": ["round 1", "easy"],
       "points": 1,
       "prompt": "What is the capital city of Australia?",
       "answer": "Canberra",
@@ -289,7 +290,8 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | `id` | yes | Unique text. Keep it stable, because saved game state refers to it. |
 | `type` | yes | `"text"`, `"image"`, `"video"`, `"audio"` or `"grid"`. |
 | `prompt`, `answer` | yes | Plain text. Line breaks (`\n`) are kept. |
-| `category`, `points`, `hostNotes` | no | `hostNotes` appear only on `/control`. |
+| `category`, `points`, `hostNotes` | no | The category and points show on the TV above the question. `hostNotes` appear only on `/control`. |
+| `tags` | no | Labels to group questions, e.g. `["round 1", "easy"]` (or `"round 1, easy"`). Only you see them: `/control` and the editor can filter the list by tag. Letter case is ignored when matching. |
 | `highlights` | no | Phrases inside the prompt or answer that the host can highlight. Matching ignores letter case. |
 | `imageFile` | image, grid | Path **relative to `media/`**. |
 | `videoFile` | video | Path **relative to `media/`**. Not needed when `youtube` is set. |

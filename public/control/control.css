@@ -140,6 +140,10 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: 
 .qitem .qtext { min-width: 0; }
 .qitem .qcat { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .qitem .qprompt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qitem .qtags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tag { font-size: 11px; line-height: 1.5; padding: 0 6px; border-radius: 8px; background: #26303d; color: #b9c6d6; white-space: nowrap; }
+.tag-filter { max-width: 55%; font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 6px; background: #1c1f25; color: var(--text, #eee); border: 1px solid #3a3f48; }
+.tag-filter.on { border-color: var(--blue, #3d7bfd); background: #16233a; }
 .qitem .qflags { display: flex; gap: 4px; align-items: center; }
 .qitem.live { background: #13261b; box-shadow: inset 4px 0 0 var(--live); }
 .qitem.pending { background: #3a2f10; box-shadow: inset 4px 0 0 var(--warn); }

@@ -366,7 +366,9 @@
   function renderList() {
     var list = $('qlist');
     var qs = questions();
-    $('count').textContent = '(' + qs.length + ')';
+    renderTagFilter();
+    var shown = qs.filter(matchesTag).length;
+    $('count').textContent = '(' + (tagFilter ? shown + ' of ' : '') + qs.length + ')';
     list.innerHTML = '';
     qs.forEach(function (x, i) {
       var li = document.createElement('li');
@@ -376,10 +378,12 @@
       var w = warningsFor(i);
       li.innerHTML =
         '<span class="qicon">' + (TYPE_ICON[x.type] || '•') + '</span>' +
-        '<span class="qtext"><div class="qmeta"></div><div class="qprompt"></div></span>' +
+        '<span class="qtext"><div class="qmeta"></div><div class="qprompt"></div><div class="qtags"></div></span>' +
         '<span class="warn"' + (w.length ? ' title="' + Highlight.escapeHtml(w.join('\n')) + '"' : '') + '>' + (w.length ? '⚠' : '') + '</span>';
       li.querySelector('.qmeta').textContent = (i + 1) + '. ' + [x.category, TYPE_NAME[x.type] || x.type].filter(Boolean).join(' · ');
       li.querySelector('.qprompt').textContent = x.prompt && String(x.prompt).trim() ? x.prompt : '(no prompt yet)';
+      renderItemTags(li, x);
+      li.hidden = !matchesTag(x) && i !== sel; // the open question stays visible
       li.addEventListener('click', function () { select(i); });
       list.appendChild(li);
     });
@@ -466,6 +470,8 @@
       var v = x[el.dataset.field];
       el.value = v === undefined || v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
     });
+    if (document.activeElement !== $('f-tags')) $('f-tags').value = tagsOf(x).join(', ');
+    renderTagSuggest(x);
     if (document.activeElement !== $('f-highlights')) {
       $('f-highlights').value = Array.isArray(x.highlights) ? x.highlights.join('\n') : '';
     }
@@ -541,6 +547,121 @@
     });
   });
 
+  // ------------------------------------------------------------------ tags
+
+  var tagFilter = ''; // '' = all; otherwise a tag (letter case ignored)
+
+  /** Same rules as the server: split on commas, trim, drop empties and repeats (case ignored). */
+  function parseTags(v) {
+    var list = Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(',') : [];
+    var seen = {};
+    return list.map(function (t) { return t.trim().replace(/\s+/g, ' '); }).filter(function (t) {
+      var k = t.toLowerCase();
+      if (!t || seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+  }
+
+  function tagsOf(x) { return parseTags(x.tags); }
+
+  function matchesTag(x) {
+    if (!tagFilter) return true;
+    var want = tagFilter.toLowerCase();
+    return tagsOf(x).some(function (t) { return t.toLowerCase() === want; });
+  }
+
+  /** Every tag in the set with its count, in first-seen order. */
+  function allTags() {
+    var seen = new Map();
+    questions().forEach(function (x) {
+      tagsOf(x).forEach(function (t) {
+        var k = t.toLowerCase();
+        if (seen.has(k)) seen.get(k).count++;
+        else seen.set(k, { name: t, count: 1 });
+      });
+    });
+    return Array.from(seen.values());
+  }
+
+  function renderItemTags(li, x) {
+    var box = li.querySelector('.qtags');
+    box.innerHTML = '';
+    tagsOf(x).forEach(function (t) {
+      var s = document.createElement('span');
+      s.className = 'tag';
+      s.textContent = t;
+      box.appendChild(s);
+    });
+    box.hidden = !box.children.length;
+  }
+
+  function renderTagFilter() {
+    var tags = allTags();
+    var el = $('tag-filter');
+    if (tagFilter && !tags.some(function (t) { return t.name.toLowerCase() === tagFilter.toLowerCase(); })) tagFilter = '';
+    el.hidden = !tags.length;
+    el.innerHTML = '<option value="">All tags</option>';
+    tags.forEach(function (t) {
+      var o = document.createElement('option');
+      o.value = t.name;
+      o.textContent = t.name + ' (' + t.count + ')';
+      el.appendChild(o);
+    });
+    var cur = tags.find(function (t) { return t.name.toLowerCase() === tagFilter.toLowerCase(); });
+    el.value = cur ? cur.name : '';
+    el.classList.toggle('on', !!tagFilter);
+  }
+
+  $('tag-filter').addEventListener('change', function () {
+    tagFilter = this.value;
+    renderList();
+  });
+
+  /** Chips for the set's other tags, to add one with a click. */
+  function renderTagSuggest(x) {
+    var box = $('tag-suggest');
+    var have = tagsOf(x).map(function (t) { return t.toLowerCase(); });
+    var others = allTags().filter(function (t) { return have.indexOf(t.name.toLowerCase()) === -1; });
+    box.innerHTML = '';
+    box.hidden = !others.length || readOnly();
+    if (box.hidden) return;
+    var label = document.createElement('span');
+    label.className = 'muted small';
+    label.textContent = 'Add a tag used in this set:';
+    box.appendChild(label);
+    others.forEach(function (t) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tag tag-add';
+      b.textContent = '+ ' + t.name;
+      b.addEventListener('click', function () {
+        var cur = q();
+        if (!cur || readOnly()) return;
+        setField('tags', tagsOf(cur).concat([t.name]));
+        $('f-tags').value = tagsOf(cur).join(', ');
+        renderList();
+        renderTagSuggest(cur);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  $('f-tags').addEventListener('input', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    var tags = parseTags($('f-tags').value);
+    setField('tags', tags.length ? tags : '');
+    updateListItem();
+  });
+  $('f-tags').addEventListener('change', function () {
+    var x = q();
+    if (!x) return;
+    $('f-tags').value = tagsOf(x).join(', ');
+    renderList();
+    renderTagSuggest(x);
+  });
+
   $('f-highlights').addEventListener('input', function () {
     var lines = $('f-highlights').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
     setField('highlights', lines.length ? lines : '');
@@ -554,6 +675,7 @@
     li.querySelector('.qmeta').textContent = (sel + 1) + '. ' + [x.category, TYPE_NAME[x.type] || x.type].filter(Boolean).join(' · ');
     li.querySelector('.qprompt').textContent = x.prompt && String(x.prompt).trim() ? x.prompt : '(no prompt yet)';
     li.querySelector('.qicon').textContent = TYPE_ICON[x.type] || '•';
+    renderItemTags(li, x);
   }
 
   document.querySelectorAll('.type-btn[data-type]').forEach(function (b) {

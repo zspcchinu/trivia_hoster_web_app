@@ -22,6 +22,24 @@ const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
  * YouTube video id from a link or a bare id: youtu.be/ID, youtube.com/watch?v=ID,
  * /shorts/ID, /embed/ID, /live/ID, music.youtube.com. Returns { id } or { error }.
  */
+/** Tags from a list or a comma-separated string: trimmed, without empties or repeats (letter case
+ *  ignored; the first spelling wins). null when the value is neither. */
+function parseTags(input) {
+  let list;
+  if (typeof input === 'string') list = input.split(',');
+  else if (Array.isArray(input)) list = input.filter((t) => typeof t === 'string' || typeof t === 'number').map(String);
+  else return null;
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const t = raw.trim().replace(/\s+/g, ' ');
+    if (!t || seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase());
+    out.push(t);
+  }
+  return out;
+}
+
 function parseYouTube(input) {
   if (typeof input !== 'string' || !input.trim()) return { error: 'YouTube link is empty' };
   const text = input.trim();
@@ -182,10 +200,19 @@ function normalizeQuestion(raw, index, mediaDir) {
     }
   }
 
+  let tags = [];
+  if (r.tags !== undefined && r.tags !== null) {
+    const t = parseTags(r.tags);
+    if (t === null) warnings.push('tags must be a list of words, like ["round 1", "easy"]');
+    else tags = t;
+  }
+
   const q = {
     id,
     type,
     category: str(r.category).trim() || null,
+    tags, // private labels for grouping questions on /control and /editor
+
     points,
     prompt,
     answer,
@@ -448,4 +475,5 @@ module.exports = {
   VIDEO_EXT,
   AUDIO_EXT,
   parseYouTube,
+  parseTags,
 };

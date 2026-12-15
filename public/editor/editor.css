@@ -80,7 +80,14 @@ fieldset:disabled .btn, fieldset:disabled .type-btn { pointer-events: none; opac
   display: flex; flex-direction: column; min-height: 0; gap: 10px; padding: 14px;
   border-right: 1px solid var(--line);
 }
-.list-head { display: flex; align-items: baseline; justify-content: space-between; }
+.list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tag-filter { max-width: 55%; font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 6px; }
+.tag-filter.on { border-color: var(--blue); }
+.qtags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tag { font: inherit; font-size: 11px; line-height: 1.5; padding: 0 6px; border-radius: 8px; border: 0; background: #26303d; color: #b9c6d6; white-space: nowrap; }
+.tag-suggest { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 12px; }
+.tag-add { cursor: pointer; font-size: 12px; padding: 2px 8px; }
+.tag-add:hover { background: #33405a; color: #fff; }
 .form-col { overflow-y: auto; padding: 16px 20px 40px; }
 .empty { padding: 40px; text-align: center; }
 

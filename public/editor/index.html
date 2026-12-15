@@ -34,6 +34,7 @@
     <aside class="list-col">
       <div class="list-head">
         <h2>Questions <span id="count" class="muted"></span></h2>
+        <select id="tag-filter" class="tag-filter" title="Show only questions with this tag" hidden></select>
       </div>
       <ol id="qlist" class="qlist"></ol>
       <div class="add-row">
@@ -96,6 +97,12 @@
             </label>
             <div></div>
           </div>
+
+          <label class="field">
+            <span>Tags <em>to group questions (only you see them); separate with commas</em></span>
+            <input id="f-tags" type="text" placeholder="round 1, easy">
+          </label>
+          <div id="tag-suggest" class="tag-suggest" hidden></div>
 
           <label class="field">
             <span>Host notes <em>only you see these, on /control</em></span>

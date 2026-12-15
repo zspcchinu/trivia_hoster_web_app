@@ -292,7 +292,7 @@ class QuestionStore extends EventEmitter {
     try {
       doc = JSON.parse(text.replace(/^﻿/, '')); // tolerate a BOM from Windows editors
     } catch (err) {
-      this.loadError = `questions.json is not valid JSON (${err.message}). ` +
+      this.loadError = `${path.basename(this.file)} is not valid JSON (${err.message}). ` +
         (this.questions.length ? 'Still using the last good version.' : '');
       this.log.warn(this.loadError);
       this.emit('change');
@@ -310,6 +310,16 @@ class QuestionStore extends EventEmitter {
 
   get(id) {
     return this.byId.get(id) || null;
+  }
+
+  /** Switches to another questions file (question sets) and loads it. */
+  setFile(file) {
+    if (file === this.file) return this.load();
+    this.file = file;
+    this.questions = [];
+    this.byId = new Map();
+    this.errors = [];
+    return this.load();
   }
 
   list() {
@@ -337,11 +347,11 @@ class QuestionStore extends EventEmitter {
   watch() {
     if (this._watcher) return;
     const dir = path.dirname(this.file);
-    const base = path.basename(this.file);
     try {
       // Watch the folder, not the file: many editors save by replacing the file.
+      // The file name is checked on every event because setFile() can switch sets.
       this._watcher = fs.watch(dir, (event, filename) => {
-        if (filename && filename !== base) return;
+        if (filename && filename !== path.basename(this.file)) return;
         clearTimeout(this._timer);
         this._timer = setTimeout(() => this.load(), 200);
       });
@@ -376,4 +386,5 @@ module.exports = {
   normalizeDocument,
   parseTime,
   IMAGE_EXT,
+  VIDEO_EXT,
 };

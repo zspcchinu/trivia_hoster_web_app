@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const express = require('express');
@@ -8,6 +9,8 @@ const { QuestionStore } = require('./questions');
 const { createThumbnailer, mountMedia } = require('./media');
 const { StateStore } = require('./state');
 const { attachSockets } = require('./sockets');
+const { QuestionSets } = require('./sets');
+const { mountEditor } = require('./editor');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -22,9 +25,21 @@ function defaultConfig(env = process.env) {
     stateFile: env.TRIVIA_STATE_FILE || path.join(ROOT, 'state', 'state.json'),
     cacheDir: env.TRIVIA_CACHE_DIR || path.join(ROOT, '.cache', 'thumbs'),
     publicDir: path.join(ROOT, 'public'),
+    // The editor only opens on this computer unless this is set.
+    editorRemote: env.TRIVIA_EDITOR_REMOTE === '1',
     watch: true,
     log: console,
   };
+}
+
+/** The active set saved by the last run (read before the questions are loaded). */
+function readSavedActiveSet(stateFile) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    return raw && typeof raw.activeSet === 'string' ? raw.activeSet : null;
+  } catch {
+    return null;
+  }
 }
 
 function parsePort(value, fallback) {
@@ -44,8 +59,13 @@ async function createServer(options = {}) {
   const server = http.createServer(app);
   const io = new Server(server);
 
+  // Question sets: data/<name>.json. The active one is remembered in the state file.
+  const sets = new QuestionSets({ dataDir: cfg.dataDir });
+  let activeSet = readSavedActiveSet(cfg.stateFile);
+  if (!activeSet || !sets.exists(activeSet)) activeSet = sets.sample;
+
   const questions = new QuestionStore({
-    file: path.join(cfg.dataDir, 'questions.json'),
+    file: sets.fileFor(activeSet),
     mediaDir: cfg.mediaDir,
     log,
   });
@@ -57,7 +77,27 @@ async function createServer(options = {}) {
 
   const state = new StateStore({ file: cfg.stateFile, questions, log });
   state.load();
-  attachSockets(io, { state, questions, log });
+  if (state.get().activeSet !== activeSet) state.useSet(activeSet);
+
+  /** Loads another question set for the game. Teams and scores are kept. */
+  function switchSet(name, { keepSelection = false } = {}) {
+    if (!sets.exists(name)) {
+      const err = new Error(`No question set named "${name}"`);
+      err.status = 404;
+      throw err;
+    }
+    if (keepSelection) {
+      // Same questions under a new file name (rename): don't disturb the game.
+      state._set({ ...state.get(), activeSet: name });
+      questions.file = sets.fileFor(name);
+      return;
+    }
+    state.useSet(name);
+    questions.setFile(sets.fileFor(name));
+    log.info && log.info(`Question set: ${name}`);
+  }
+
+  attachSockets(io, { state, questions, log, switchSet });
 
   const page = (name) => (req, res) =>
     res.sendFile(path.join(cfg.publicDir, name, 'index.html'));
@@ -67,11 +107,16 @@ async function createServer(options = {}) {
   app.get('/control', page('control'));
   app.get('/api/health', (req, res) => res.json({ ok: true }));
   app.get('/api/questions', (req, res) => res.json(questions.toJSON()));
+  app.get('/api/sets', (req, res) => res.json({ sets: sets.list(), active: state.get().activeSet }));
   app.get('/api/state', (req, res) => res.json(state.get()));
   // Re-checks media files (e.g. after copying videos into media/) without a restart.
   app.post('/api/questions/reload', (req, res) => {
     questions.load();
     res.json(questions.toJSON());
+  });
+  mountEditor(app, {
+    sets, questions, state, switchSet, mediaDir: cfg.mediaDir, publicDir: cfg.publicDir,
+    allowRemote: cfg.editorRemote, log,
   });
   mountMedia(app, { mediaDir: cfg.mediaDir, thumbnailer });
   app.use(express.static(cfg.publicDir, { index: false, redirect: false }));
@@ -92,7 +137,7 @@ async function createServer(options = {}) {
     await thumbnailer.drain();
   }
 
-  return { app, io, server, port, url, close, questions, state };
+  return { app, io, server, port, url, close, questions, state, sets, switchSet };
 }
 
 module.exports = { createServer, defaultConfig, parsePort };
@@ -110,6 +155,7 @@ if (require.main === module) {
       console.log(`Trivia server listening on ${url}`);
       console.log(`  TV / display : ${url}/display`);
       console.log(`  Host control : ${url}/control`);
+      console.log(`  Editor       : ${url}/editor (this computer only)`);
     })
     .catch((err) => {
       if (err.code === 'EADDRINUSE') {

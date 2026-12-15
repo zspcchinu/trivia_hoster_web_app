@@ -1,0 +1,1072 @@
+/* /editor: edit question sets (data/<name>.json) in a form instead of by hand.
+ * The page edits the raw JSON records, so fields it doesn't know about are kept. Nothing
+ * is written until Save; the server re-checks every question and reports warnings. */
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩' };
+  var TYPE_NAME = { text: 'Text', image: 'Image', video: 'Video', grid: 'Grid reveal' };
+  // Fields that only make sense for some types; dropped when the type changes.
+  var TYPE_FIELDS = {
+    imageFile: ['image', 'grid'],
+    grid: ['grid'], pointsPerTile: ['grid'], minPoints: ['grid'],
+    videoFile: ['video'], questionClip: ['video'], revealClip: ['video'],
+  };
+  var LAST_SET_KEY = 'trivia.editor.set';
+  var LAST_FOLDER_KEY = 'trivia.editor.folder';
+
+  var sets = [];          // [{ name, sample, questions, error }]
+  var activeSet = null;   // set used by the game
+  var cur = null;         // open set: { name, readOnly, active, doc, modified, warnings, errors, error }
+  var sel = -1;           // selected question index
+  var dirty = false;
+  var liveWarnings = null; // warnings for the unsaved document (from /check)
+  var autoId = new WeakSet(); // new questions whose id follows the prompt until edited by hand
+
+  // ------------------------------------------------------------------ helpers
+
+  function api(path, opts) {
+    opts = opts || {};
+    var init = { method: opts.method || 'GET', headers: { 'X-Trivia-Editor': '1' } };
+    if (opts.body !== undefined) {
+      init.headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
+    return fetch('/api/editor' + path, init).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (data) {
+        if (!r.ok) {
+          var err = new Error((data && data.error) || ('Request failed (' + r.status + ')'));
+          err.status = r.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  var toastTimer = null;
+  function toast(text, isError) {
+    var t = $('toast');
+    t.textContent = text;
+    t.className = 'toast' + (isError ? ' error' : '');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, isError ? 5000 : 2200);
+  }
+
+  function mediaUrl(rel) {
+    return '/media/' + String(rel).split('/').map(encodeURIComponent).join('/');
+  }
+
+  function questions() { return cur && cur.doc ? cur.doc.questions : []; }
+  function q() { return questions()[sel] || null; }
+  function readOnly() { return !cur || cur.readOnly || !cur.doc; }
+
+  function slug(text) {
+    var s = String(text || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return s.split('-').slice(0, 6).join('-').slice(0, 40).replace(/-+$/, '') || 'question';
+  }
+
+  function uniqueId(base, except) {
+    var taken = new Set(questions().filter(function (x) { return x !== except; }).map(function (x) { return String(x.id); }));
+    if (!taken.has(base)) return base;
+    for (var i = 2; ; i++) if (!taken.has(base + '-' + i)) return base + '-' + i;
+  }
+
+  /** Seconds from 12.5 or "1:02.5"; NaN if invalid (same rules as the server). */
+  function parseTime(v) {
+    if (typeof v === 'number') return isFinite(v) && v >= 0 ? v : NaN;
+    if (typeof v !== 'string' || !v.trim()) return NaN;
+    var parts = v.trim().split(':');
+    if (parts.length > 3) return NaN;
+    var total = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var ok = i === parts.length - 1 ? /^\d+(\.\d+)?$/.test(parts[i]) : /^\d+$/.test(parts[i]);
+      if (!ok) return NaN;
+      var n = Number(parts[i]);
+      if (i > 0 && n >= 60) return NaN;
+      total = total * 60 + n;
+    }
+    return total;
+  }
+
+  function fmtTime(s) {
+    if (!isFinite(s)) return '–';
+    var m = Math.floor(s / 60);
+    var sec = s - m * 60;
+    return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(2);
+  }
+
+  function round2(n) { return Math.round(n * 100) / 100; }
+
+  // ------------------------------------------------------------------ sets
+
+  function loadSets() {
+    return api('/sets').then(function (data) {
+      sets = data.sets || [];
+      activeSet = data.active;
+      renderSets();
+    });
+  }
+
+  function openSet(name, opts) {
+    opts = opts || {};
+    if (!opts.force && dirty && !confirm('You have unsaved changes in "' + cur.name + '". Discard them?')) {
+      renderSets();
+      return Promise.resolve();
+    }
+    return api('/sets/' + encodeURIComponent(name)).then(function (data) {
+      if (data.doc && Array.isArray(data.doc)) data.doc = { version: 1, questions: data.doc };
+      if (data.doc && !Array.isArray(data.doc.questions)) data.doc.questions = [];
+      cur = data;
+      dirty = false;
+      liveWarnings = null;
+      sel = opts.select !== undefined ? Math.min(opts.select, questions().length - 1) : questions().length ? 0 : -1;
+      try { localStorage.setItem(LAST_SET_KEY, name); } catch (e) { /* ignore */ }
+      history.replaceState(null, '', '/editor?set=' + encodeURIComponent(name));
+      renderAll();
+    }).catch(function (err) { toast(err.message, true); });
+  }
+
+  function renderSets() {
+    var s = $('set-select');
+    s.innerHTML = '';
+    sets.forEach(function (x) {
+      var o = document.createElement('option');
+      o.value = x.name;
+      o.textContent = (x.sample ? 'Samples (read-only)' : x.name) +
+        (x.name === activeSet ? '  ●' : '') + (x.error ? '  ⚠' : '');
+      s.appendChild(o);
+    });
+    if (cur) s.value = cur.name;
+    var isSample = !!(cur && cur.readOnly);
+    var isActive = !!(cur && cur.name === activeSet);
+    $('set-dup').disabled = !cur || !cur.doc;
+    $('set-rename').disabled = !cur || isSample;
+    $('set-delete').disabled = !cur || isSample || isActive;
+    $('set-delete').title = isActive ? 'This set is being used for the game. Switch /control to another set first.' : '';
+    $('set-live').hidden = !isActive;
+    $('set-activate').hidden = !cur || isActive || !cur.doc;
+  }
+
+  function askName(message, initial) {
+    for (;;) {
+      var name = prompt(message, initial || '');
+      if (name === null) return null;
+      name = name.trim();
+      var err = nameError(name);
+      if (!err) return name;
+      alert(err);
+      initial = name;
+    }
+  }
+
+  function nameError(name) {
+    if (!name) return 'Enter a name';
+    if (name.length > 60) return 'Use at most 60 characters';
+    if (!/^[A-Za-z0-9][A-Za-z0-9 _.-]*$/.test(name)) return 'Use letters, digits, spaces, dots, dashes and underscores, starting with a letter or digit';
+    if (/\.$/.test(name)) return 'The name must not end with a dot';
+    if (/\.json$/i.test(name)) return 'Leave out ".json"';
+    return null;
+  }
+
+  $('set-select').addEventListener('change', function () {
+    var name = $('set-select').value;
+    $('set-select').blur();
+    openSet(name);
+  });
+
+  $('set-new').addEventListener('click', function () {
+    if (dirty && !confirm('You have unsaved changes. Discard them and create a new set?')) return;
+    var name = askName('Name for the new question set (for example "Movie night"):');
+    if (!name) return;
+    api('/sets', { method: 'POST', body: { name: name } })
+      .then(function () { return loadSets(); })
+      .then(function () { return openSet(name, { force: true }); })
+      .then(function () { toast('Created "' + name + '"'); })
+      .catch(function (err) { toast(err.message, true); });
+  });
+
+  $('set-dup').addEventListener('click', function () {
+    if (dirty) { toast('Save your changes first, then duplicate.', true); return; }
+    var base = cur.readOnly ? 'my-questions' : cur.name + ' copy';
+    var name = askName('Name for the copy of "' + (cur.readOnly ? 'Samples' : cur.name) + '":', base);
+    if (!name) return;
+    api('/sets', { method: 'POST', body: { name: name, copyFrom: cur.name } })
+      .then(function () { return loadSets(); })
+      .then(function () { return openSet(name, { force: true, select: sel }); })
+      .then(function () { toast('Copied to "' + name + '"'); })
+      .catch(function (err) { toast(err.message, true); });
+  });
+
+  $('set-rename').addEventListener('click', function () {
+    if (dirty) { toast('Save your changes first, then rename.', true); return; }
+    var name = askName('New name for "' + cur.name + '":', cur.name);
+    if (!name || name === cur.name) return;
+    api('/sets/' + encodeURIComponent(cur.name) + '/rename', { method: 'POST', body: { to: name } })
+      .then(function () { return loadSets(); })
+      .then(function () { return openSet(name, { force: true, select: sel }); })
+      .then(function () { toast('Renamed to "' + name + '"'); })
+      .catch(function (err) { toast(err.message, true); });
+  });
+
+  $('set-delete').addEventListener('click', function () {
+    var n = questions().length;
+    if (!confirm('Delete the question set "' + cur.name + '" (' + n + ' question' + (n === 1 ? '' : 's') + ')?\n\n' +
+      'The file data/' + cur.name + '.json is deleted. Media files are kept.')) return;
+    var name = cur.name;
+    api('/sets/' + encodeURIComponent(name), { method: 'DELETE' })
+      .then(function () { return loadSets(); })
+      .then(function () { return openSet(activeSet || 'questions', { force: true }); })
+      .then(function () { toast('Deleted "' + name + '"'); })
+      .catch(function (err) { toast(err.message, true); });
+  });
+
+  $('set-activate').addEventListener('click', function () {
+    var go = function () {
+      return api('/sets/' + encodeURIComponent(cur.name) + '/activate', { method: 'POST' })
+        .then(function () { return loadSets(); })
+        .then(function () { toast('/control now uses "' + cur.name + '"'); })
+        .catch(function (err) { toast(err.message, true); });
+    };
+    if (!confirm('Use "' + (cur.readOnly ? 'Samples' : cur.name) + '" for the game?\n\nThe TV goes to standby. Teams and scores are kept.')) return;
+    if (dirty) save().then(function (ok) { if (ok) go(); }); else go();
+  });
+
+  // ------------------------------------------------------------------ save + check
+
+  function clientErrors() {
+    var out = questions().map(function () { return []; });
+    var seen = {};
+    questions().forEach(function (x, i) {
+      var id = x.id === undefined || x.id === null ? '' : String(x.id).trim();
+      if (!id) out[i].push('ID is empty');
+      else if (seen[id] !== undefined) {
+        out[i].push('ID "' + id + '" is also used by question ' + (seen[id] + 1));
+        out[seen[id]].push('ID "' + id + '" is also used by question ' + (i + 1));
+      } else seen[id] = i;
+    });
+    return out;
+  }
+
+  function save(force) {
+    if (readOnly() || (!dirty && !force)) return Promise.resolve(true);
+    var errs = clientErrors();
+    var bad = errs.findIndex(function (e) { return e.length; });
+    if (bad !== -1) {
+      select(bad);
+      toast('Question ' + (bad + 1) + ': ' + errs[bad][0], true);
+      return Promise.resolve(false);
+    }
+    setSaveStatus('Saving…');
+    var body = { doc: cur.doc, baseModified: force === 'overwrite' ? null : cur.modified };
+    return api('/sets/' + encodeURIComponent(cur.name), { method: 'PUT', body: body }).then(function (data) {
+      cur.modified = data.modified;
+      cur.warnings = data.warnings;
+      cur.errors = data.errors;
+      dirty = false;
+      liveWarnings = null;
+      renderAll();
+      toast(cur.name === activeSet ? 'Saved. The game uses the new version.' : 'Saved');
+      loadSets();
+      return true;
+    }).catch(function (err) {
+      if (err.status === 409 && confirm('"' + cur.name + '" was changed somewhere else (maybe in a text editor) since you opened it.\n\n' +
+        'OK: overwrite it with your version.\nCancel: keep editing (copy anything you need, then reload the page).')) {
+        return save('overwrite');
+      }
+      setSaveStatus('Not saved', 'error');
+      toast(err.message, true);
+      return false;
+    });
+  }
+
+  var checkTimer = null;
+  function scheduleCheck() {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(function () {
+      if (!cur || !cur.doc) return;
+      api('/check', { method: 'POST', body: { doc: cur.doc } }).then(function (data) {
+        liveWarnings = data.warnings;
+        renderList();
+        renderWarnings();
+      }).catch(function () { /* offline: keep the last warnings */ });
+    }, 450);
+  }
+
+  function markDirty() {
+    dirty = true;
+    setSaveStatus('Unsaved changes', 'dirty');
+    $('save').disabled = false;
+    scheduleCheck();
+  }
+
+  function setSaveStatus(text, cls) {
+    var s = $('save-status');
+    s.textContent = text;
+    s.className = 'small ' + (cls || 'muted');
+  }
+
+  $('save').addEventListener('click', function () { save(); });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      save();
+    }
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ------------------------------------------------------------------ render
+
+  function renderAll() {
+    renderSets();
+    renderBanner();
+    renderList();
+    renderForm();
+    if (!dirty) setSaveStatus(readOnly() ? '' : 'All changes saved', 'muted');
+    $('save').disabled = readOnly() || !dirty;
+  }
+
+  function renderBanner() {
+    var b = $('banner');
+    b.className = 'banner';
+    if (cur && !cur.doc) {
+      b.hidden = false;
+      b.className = 'banner error';
+      b.textContent = 'data/' + cur.name + '.json can\'t be opened: ' + cur.error + '. Fix it in a text editor, then reload this page.';
+    } else if (cur && cur.readOnly) {
+      b.hidden = false;
+      b.innerHTML = 'These are the <b>sample questions</b>. They stay as they are; to change them, make your own copy. ';
+      var btn = document.createElement('button');
+      btn.className = 'btn btn-small';
+      btn.type = 'button';
+      btn.textContent = 'Duplicate to edit';
+      btn.addEventListener('click', function () { $('set-dup').click(); });
+      b.appendChild(btn);
+    } else if (cur && cur.errors && cur.errors.length) {
+      b.hidden = false;
+      b.className = 'banner error';
+      b.textContent = cur.errors.join(' · ');
+    } else {
+      b.hidden = true;
+    }
+  }
+
+  function warningsFor(i) {
+    var server = (liveWarnings || (cur && cur.warnings) || [])[i] || [];
+    return clientErrors()[i].concat(server);
+  }
+
+  function renderList() {
+    var list = $('qlist');
+    var qs = questions();
+    $('count').textContent = '(' + qs.length + ')';
+    list.innerHTML = '';
+    qs.forEach(function (x, i) {
+      var li = document.createElement('li');
+      li.className = 'qitem' + (i === sel ? ' on' : '');
+      li.dataset.index = i;
+      li.draggable = !readOnly();
+      var w = warningsFor(i);
+      li.innerHTML =
+        '<span class="qicon">' + (TYPE_ICON[x.type] || '•') + '</span>' +
+        '<span class="qtext"><div class="qmeta"></div><div class="qprompt"></div></span>' +
+        '<span class="warn"' + (w.length ? ' title="' + Highlight.escapeHtml(w.join('\n')) + '"' : '') + '>' + (w.length ? '⚠' : '') + '</span>';
+      li.querySelector('.qmeta').textContent = (i + 1) + '. ' + [x.category, TYPE_NAME[x.type] || x.type].filter(Boolean).join(' · ');
+      li.querySelector('.qprompt').textContent = x.prompt && String(x.prompt).trim() ? x.prompt : '(no prompt yet)';
+      li.addEventListener('click', function () { select(i); });
+      list.appendChild(li);
+    });
+    var cats = new Set(qs.map(function (x) { return x.category; }).filter(Boolean));
+    $('categories').innerHTML = '';
+    cats.forEach(function (c) { var o = document.createElement('option'); o.value = c; $('categories').appendChild(o); });
+    document.querySelectorAll('.add-q').forEach(function (b) { b.disabled = readOnly(); });
+  }
+
+  // Drag to reorder.
+  var dragFrom = -1;
+  $('qlist').addEventListener('dragstart', function (e) {
+    var li = e.target.closest('.qitem');
+    if (!li || readOnly()) return;
+    dragFrom = Number(li.dataset.index);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(dragFrom));
+  });
+  $('qlist').addEventListener('dragover', function (e) {
+    var li = e.target.closest('.qitem');
+    if (dragFrom < 0 || !li) return;
+    e.preventDefault();
+    document.querySelectorAll('.qitem.drag-over').forEach(function (x) { x.classList.remove('drag-over'); });
+    li.classList.add('drag-over');
+  });
+  $('qlist').addEventListener('drop', function (e) {
+    var li = e.target.closest('.qitem');
+    if (dragFrom < 0 || !li) return;
+    e.preventDefault();
+    moveQuestion(dragFrom, Number(li.dataset.index));
+    dragFrom = -1;
+  });
+  $('qlist').addEventListener('dragend', function () {
+    dragFrom = -1;
+    document.querySelectorAll('.qitem.drag-over').forEach(function (x) { x.classList.remove('drag-over'); });
+  });
+
+  function moveQuestion(from, to) {
+    var qs = questions();
+    if (from === to || to < 0 || to >= qs.length) return;
+    var item = qs.splice(from, 1)[0];
+    qs.splice(to, 0, item);
+    if (liveWarnings) { var w = liveWarnings.splice(from, 1)[0]; liveWarnings.splice(to, 0, w); }
+    if (cur.warnings) { var w2 = cur.warnings.splice(from, 1)[0]; cur.warnings.splice(to, 0, w2); }
+    sel = to;
+    markDirty();
+    renderList();
+    renderForm();
+  }
+
+  function select(i) {
+    if (i === sel) return;
+    sel = i;
+    tryReveals = [];
+    renderList();
+    renderForm();
+    var item = $('qlist').children[i];
+    if (item) item.scrollIntoView({ block: 'nearest' });
+  }
+
+  function renderWarnings() {
+    var box = $('q-warnings');
+    if (sel < 0 || !q()) { box.hidden = true; return; }
+    var w = warningsFor(sel);
+    box.hidden = !w.length;
+    box.className = 'warnings' + (clientErrors()[sel].length ? ' error' : '');
+    box.innerHTML = '<b>⚠ Check this question</b><ul>' + w.map(function (x) { return '<li>' + Highlight.escapeHtml(x) + '</li>'; }).join('') + '</ul>';
+    $('f-id').classList.toggle('field-error', clientErrors()[sel].length > 0);
+  }
+
+  function renderForm() {
+    var x = q();
+    $('empty').hidden = !!x;
+    $('form').hidden = !x;
+    if (!x) { stopVideo(); return; }
+    $('fields').disabled = readOnly();
+
+    document.querySelectorAll('.type-btn').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.type === x.type);
+      b.setAttribute('aria-checked', String(b.dataset.type === x.type));
+    });
+    document.querySelectorAll('#fields [data-field]').forEach(function (el) {
+      if (document.activeElement === el) return;
+      var v = x[el.dataset.field];
+      el.value = v === undefined || v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+    });
+    if (document.activeElement !== $('f-highlights')) {
+      $('f-highlights').value = Array.isArray(x.highlights) ? x.highlights.join('\n') : '';
+    }
+    $('f-points').placeholder = x.type === 'grid' ? String(gridSize(x)[0] * gridSize(x)[1]) : '1';
+    renderHighlights();
+
+    var isPic = x.type === 'image' || x.type === 'grid';
+    $('sec-image').hidden = !isPic;
+    $('sec-grid').hidden = x.type !== 'grid';
+    $('sec-video').hidden = x.type !== 'video';
+    $('image-title').textContent = x.type === 'grid' ? 'Picture (hidden under the tiles)' : 'Picture';
+    if (isPic) renderImage(x);
+    if (x.type === 'grid') renderGrid(x); else gridImg.removeAttribute('src');
+    if (x.type === 'video') renderVideo(x); else stopVideo();
+    renderWarnings();
+  }
+
+  function renderHighlights() {
+    var x = q();
+    var box = $('hl-preview');
+    var hl = Array.isArray(x.highlights) ? x.highlights : [];
+    if (!hl.length) { box.innerHTML = ''; return; }
+    var hay = (String(x.prompt || '') + '\n' + String(x.answer || '')).toLowerCase();
+    box.innerHTML = hl.map(function (h) {
+      var ok = hay.indexOf(String(h).toLowerCase()) !== -1;
+      return '<span class="chip ' + (ok ? 'ok' : 'bad') + '" title="' + (ok ? 'Found' : 'Not found in the prompt or answer') + '">' +
+        (ok ? '✓ ' : '✗ ') + Highlight.escapeHtml(h) + '</span>';
+    }).join('');
+  }
+
+  // ------------------------------------------------------------------ editing
+
+  function setField(field, value) {
+    var x = q();
+    if (!x || readOnly()) return;
+    if (value === '' || value === undefined || value === null) delete x[field];
+    else x[field] = value;
+    markDirty();
+  }
+
+  document.querySelectorAll('#fields [data-field]').forEach(function (el) {
+    el.addEventListener('input', function () {
+      var x = q();
+      if (!x) return;
+      var field = el.dataset.field;
+      var v = el.value;
+      if (el.hasAttribute('data-number')) {
+        v = v.trim() === '' ? '' : (isFinite(Number(v)) ? Number(v) : v);
+      } else if (field !== 'prompt' && field !== 'answer' && field !== 'hostNotes') {
+        v = v.trim();
+      }
+      if (field === 'id') autoId.delete(x);
+      setField(field, v);
+      if (field === 'prompt' && autoId.has(x)) {
+        x.id = uniqueId(slug(x.prompt), x);
+        $('f-id').value = x.id;
+      }
+      if (field === 'prompt' || field === 'answer') renderHighlights();
+      if (field === 'imageFile') renderImage(x);
+      if (field === 'videoFile') renderVideo(x);
+      if (field === 'points' || field === 'pointsPerTile' || field === 'minPoints') renderGridValues(x);
+      updateListItem();
+      renderWarnings();
+    });
+  });
+
+  $('f-highlights').addEventListener('input', function () {
+    var lines = $('f-highlights').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    setField('highlights', lines.length ? lines : '');
+    renderHighlights();
+  });
+
+  function updateListItem() {
+    var li = $('qlist').children[sel];
+    var x = q();
+    if (!li || !x) return;
+    li.querySelector('.qmeta').textContent = (sel + 1) + '. ' + [x.category, TYPE_NAME[x.type] || x.type].filter(Boolean).join(' · ');
+    li.querySelector('.qprompt').textContent = x.prompt && String(x.prompt).trim() ? x.prompt : '(no prompt yet)';
+    li.querySelector('.qicon').textContent = TYPE_ICON[x.type] || '•';
+  }
+
+  document.querySelectorAll('.type-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var x = q();
+      if (!x || readOnly() || x.type === b.dataset.type) return;
+      var type = b.dataset.type;
+      var lost = Object.keys(TYPE_FIELDS).filter(function (f) {
+        return x[f] !== undefined && TYPE_FIELDS[f].indexOf(type) === -1;
+      });
+      if (lost.length && !confirm('Changing to ' + TYPE_NAME[type] + ' removes: ' + lost.join(', ') + '. Continue?')) return;
+      lost.forEach(function (f) { delete x[f]; });
+      x.type = type;
+      tryReveals = [];
+      markDirty();
+      renderList();
+      renderForm();
+    });
+  });
+
+  function newQuestion(type) {
+    var x = { id: uniqueId(type + '-question'), type: type, prompt: '', answer: '' };
+    autoId.add(x);
+    return x;
+  }
+
+  document.querySelectorAll('.add-q').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (readOnly()) return;
+      var x = newQuestion(b.dataset.type);
+      var at = sel >= 0 ? sel + 1 : questions().length;
+      questions().splice(at, 0, x);
+      if (liveWarnings) liveWarnings.splice(at, 0, []);
+      if (cur.warnings) cur.warnings.splice(at, 0, []);
+      sel = at;
+      tryReveals = [];
+      markDirty();
+      renderList();
+      renderForm();
+      $('qlist').children[at].scrollIntoView({ block: 'nearest' });
+      $('f-prompt').focus();
+    });
+  });
+
+  $('q-up').addEventListener('click', function () { moveQuestion(sel, sel - 1); });
+  $('q-down').addEventListener('click', function () { moveQuestion(sel, sel + 1); });
+  $('q-dup').addEventListener('click', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    var copy = JSON.parse(JSON.stringify(x));
+    copy.id = uniqueId(String(x.id || 'question') + '-copy');
+    questions().splice(sel + 1, 0, copy);
+    if (liveWarnings) liveWarnings.splice(sel + 1, 0, []);
+    if (cur.warnings) cur.warnings.splice(sel + 1, 0, []);
+    sel = sel + 1;
+    markDirty();
+    renderList();
+    renderForm();
+  });
+  $('q-delete').addEventListener('click', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    if (!confirm('Delete question ' + (sel + 1) + (x.prompt ? ': "' + String(x.prompt).slice(0, 80) + '"' : '') + '?\n\nIt is removed from the file when you save. Media files are kept.')) return;
+    questions().splice(sel, 1);
+    if (liveWarnings) liveWarnings.splice(sel, 1);
+    if (cur.warnings) cur.warnings.splice(sel, 1);
+    sel = Math.min(sel, questions().length - 1);
+    markDirty();
+    renderList();
+    renderForm();
+  });
+
+  // ------------------------------------------------------------------ pictures
+
+  function renderImage(x) {
+    var box = $('image-preview');
+    var file = x.imageFile ? String(x.imageFile) : '';
+    if (box.dataset.file === file) return;
+    box.dataset.file = file;
+    if (!file) { box.innerHTML = '<span class="muted small">No picture chosen</span>'; return; }
+    var img = document.createElement('img');
+    img.alt = '';
+    img.src = mediaUrl(file);
+    img.onerror = function () { box.innerHTML = '<span class="muted small">Can\'t show media/' + Highlight.escapeHtml(file) + '</span>'; };
+    box.innerHTML = '';
+    box.appendChild(img);
+  }
+
+  // ------------------------------------------------------------------ grid
+
+  var gridImg = new Image();
+  gridImg.onload = function () { drawGrid(); };
+  var tryReveals = [];
+  var gridBox = null;
+
+  (function fillGridSelects() {
+    ['f-grid-cols', 'f-grid-rows'].forEach(function (id) {
+      for (var n = Grid.MIN; n <= Grid.MAX; n++) {
+        var o = document.createElement('option');
+        o.value = n; o.textContent = n;
+        $(id).appendChild(o);
+      }
+    });
+  })();
+
+  function gridSize(x) { return Grid.parseSize(x.grid) || Grid.DEFAULT; }
+
+  function gridQuestion(x) {
+    var size = gridSize(x);
+    var points = typeof x.points === 'number' ? x.points : size[0] * size[1];
+    return {
+      points: points,
+      pointsPerTile: typeof x.pointsPerTile === 'number' ? x.pointsPerTile : 1,
+      minPoints: Math.min(typeof x.minPoints === 'number' ? x.minPoints : 1, points),
+    };
+  }
+
+  function renderGrid(x) {
+    var size = gridSize(x);
+    $('f-grid-cols').value = size[0];
+    $('f-grid-rows').value = size[1];
+    var want = x.imageFile ? mediaUrl(x.imageFile) : '';
+    if ((gridImg.getAttribute('src') || '') !== want) {
+      if (want) gridImg.src = want; else gridImg.removeAttribute('src');
+    }
+    renderGridValues(x);
+    drawGrid();
+  }
+
+  function renderGridValues(x) {
+    if (!x || x.type !== 'grid') return;
+    var gq = gridQuestion(x);
+    var n = gridSize(x)[0] * gridSize(x)[1];
+    var parts = [];
+    for (var i = 1; i <= Math.min(n, 12); i++) parts.push(i + ' tile' + (i === 1 ? '' : 's') + ': ' + Grid.value(gq, i));
+    if (n > 12) parts.push('…');
+    $('grid-values').textContent = 'Worth with ' + parts.join(' · ') +
+      (tryReveals.length ? '   —   now (try-out): ' + Grid.value(gq, tryReveals.length) : '');
+  }
+
+  function drawGrid() {
+    var x = q();
+    if (!x || x.type !== 'grid') return;
+    var size = gridSize(x);
+    gridBox = Grid.draw($('grid-canvas'), {
+      image: gridImg.complete && gridImg.naturalWidth ? gridImg : null,
+      cols: size[0], rows: size[1], reveals: tryReveals, cover: 1,
+    });
+  }
+
+  ['f-grid-cols', 'f-grid-rows'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      var x = q();
+      if (!x) return;
+      var c = Number($('f-grid-cols').value), r = Number($('f-grid-rows').value);
+      setField('grid', [c, r]);
+      tryReveals = [];
+      $('f-points').placeholder = String(c * r);
+      renderGridValues(x);
+      drawGrid();
+      renderWarnings();
+    });
+  });
+
+  $('grid-canvas').addEventListener('click', function (e) {
+    var x = q();
+    if (!x || x.type !== 'grid') return;
+    var rect = $('grid-canvas').getBoundingClientRect();
+    var size = gridSize(x);
+    var i = Grid.hitTest(gridBox, size[0], size[1], e.clientX - rect.left, e.clientY - rect.top);
+    if (i < 0) return;
+    var cell = Grid.cellRect(size[0], size[1], i);
+    if (!Grid.covered(cell, tryReveals)) tryReveals.push(cell);
+    renderGridValues(x);
+    drawGrid();
+  });
+  $('grid-reset').addEventListener('click', function (e) {
+    e.preventDefault();
+    tryReveals = [];
+    renderGridValues(q());
+    drawGrid();
+  });
+  if (window.ResizeObserver) new ResizeObserver(drawGrid).observe($('grid-canvas'));
+
+  // ------------------------------------------------------------------ video
+
+  var video = $('video');
+  var clipStop = null; // { end } while previewing a clip
+  var CLIPS = ['questionClip', 'revealClip'];
+
+  function clipEl(name) { return document.querySelector('.clip[data-clip="' + name + '"]'); }
+
+  function renderVideo(x) {
+    var want = x.videoFile ? mediaUrl(x.videoFile) : '';
+    if ((video.getAttribute('src') || '') !== want) {
+      clipStop = null;
+      if (want) video.src = want; else { video.removeAttribute('src'); video.load(); }
+    }
+    $('video-box').hidden = !want;
+    CLIPS.forEach(function (name) {
+      var el = clipEl(name);
+      var c = x[name] && typeof x[name] === 'object' ? x[name] : null;
+      var s = el.querySelector('.clip-start'), e = el.querySelector('.clip-end');
+      if (document.activeElement !== s) s.value = c && c.start !== undefined ? String(c.start) : '';
+      if (document.activeElement !== e) e.value = c && c.end !== undefined ? String(c.end) : '';
+    });
+    var whole = !x.revealClip;
+    $('whole-video').checked = whole;
+    clipEl('revealClip').classList.toggle('disabled', whole);
+    updateTime();
+  }
+
+  function stopVideo() {
+    if (!video.paused) video.pause();
+    clipStop = null;
+  }
+
+  function setClipValue(name, which, value) {
+    var x = q();
+    if (!x || readOnly()) return;
+    var c = x[name] && typeof x[name] === 'object' ? x[name] : {};
+    if (value === '' || value === undefined) delete c[which]; else c[which] = value;
+    if (Object.keys(c).length) x[name] = c; else delete x[name];
+    markDirty();
+  }
+
+  CLIPS.forEach(function (name) {
+    var el = clipEl(name);
+    ['start', 'end'].forEach(function (which) {
+      var input = el.querySelector('.clip-' + which);
+      input.addEventListener('input', function () {
+        var v = input.value.trim();
+        // Plain seconds are saved as numbers; "m:ss" text is kept as typed.
+        setClipValue(name, which, v === '' ? '' : /^\d+(\.\d+)?$/.test(v) ? Number(v) : v);
+        input.classList.toggle('field-error', v !== '' && isNaN(parseTime(v)));
+        renderWarnings();
+      });
+    });
+    el.querySelectorAll('.set-time').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!video.src || !isFinite(video.currentTime)) return;
+        var t = round2(video.currentTime);
+        setClipValue(name, b.dataset.which, t);
+        el.querySelector('.clip-' + b.dataset.which).value = String(t);
+        el.querySelector('.clip-' + b.dataset.which).classList.remove('field-error');
+        renderWarnings();
+      });
+    });
+    el.querySelector('.play-clip').addEventListener('click', function () {
+      var x = q();
+      if (!x || !video.src) return;
+      var range = Clip.rangeFor({ questionClip: parsedClip(x.questionClip), revealClip: parsedClip(x.revealClip) },
+        name === 'revealClip' ? 'full' : 'question', video.duration);
+      video.currentTime = range.start;
+      clipStop = isFinite(range.end) ? { end: range.end } : null;
+      video.play().catch(function () { toast('The browser blocked playback. Click the video once, then try again.', true); });
+    });
+  });
+
+  function parsedClip(c) {
+    if (!c || typeof c !== 'object') return null;
+    var s = c.start === undefined ? 0 : parseTime(c.start);
+    var e = parseTime(c.end);
+    return { start: isNaN(s) ? 0 : s, end: isNaN(e) ? Infinity : e };
+  }
+
+  $('whole-video').addEventListener('change', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    if ($('whole-video').checked) {
+      delete x.revealClip;
+    } else {
+      var qc = parsedClip(x.questionClip);
+      var end = isFinite(video.duration) ? round2(video.duration) : qc && isFinite(qc.end) ? qc.end : 10;
+      x.revealClip = { start: qc ? qc.start : 0, end: end };
+    }
+    markDirty();
+    renderVideo(x);
+    renderWarnings();
+  });
+
+  document.querySelectorAll('.step').forEach(function (b) {
+    b.addEventListener('click', function () { step(Number(b.dataset.step)); });
+  });
+
+  function step(seconds) {
+    if (!video.src) return;
+    video.pause();
+    clipStop = null;
+    var d = isFinite(video.duration) ? video.duration : Infinity;
+    video.currentTime = Math.max(0, Math.min(d, video.currentTime + seconds));
+  }
+
+  video.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'k' || k === 'K') { e.preventDefault(); if (video.paused) video.play(); else video.pause(); }
+    else if (k === 'j' || k === 'J') { e.preventDefault(); step(-1); }
+    else if (k === 'l' || k === 'L') { e.preventDefault(); step(1); }
+    else if (k === ',') { e.preventDefault(); step(-0.04); }
+    else if (k === '.') { e.preventDefault(); step(0.04); }
+  });
+
+  function updateTime() {
+    $('v-time').textContent = fmtTime(video.currentTime || 0) + ' / ' + fmtTime(video.duration);
+  }
+
+  (function tick() {
+    if (clipStop && !video.paused && Clip.shouldStop(video.currentTime, clipStop)) {
+      video.pause();
+      video.currentTime = clipStop.end;
+      clipStop = null;
+    }
+    if (!video.paused) updateTime();
+    requestAnimationFrame(tick);
+  })();
+  ['seeked', 'loadedmetadata', 'pause', 'timeupdate'].forEach(function (ev) { video.addEventListener(ev, updateTime); });
+  video.addEventListener('seeking', function () { if (video.paused) clipStop = null; });
+
+  // ------------------------------------------------------------------ media browser
+
+  var media = { kind: 'image', field: 'imageFile', files: [] };
+
+  document.querySelectorAll('.pick-media').forEach(function (b) {
+    b.addEventListener('click', function () { openMedia(b.dataset.kind, b.dataset.field); });
+  });
+
+  function openMedia(kind, field) {
+    media.kind = kind;
+    media.field = field;
+    $('md-title').textContent = kind === 'video' ? 'Choose a video' : 'Choose a picture';
+    $('md-file').accept = kind === 'video' ? 'video/*,.mkv,.mov' : 'image/*';
+    var currentFile = q() && q()[field] ? String(q()[field]) : '';
+    var folder = currentFile.indexOf('/') !== -1 ? currentFile.slice(0, currentFile.lastIndexOf('/')) : '';
+    var last = '';
+    try { last = localStorage.getItem(LAST_FOLDER_KEY) || ''; } catch (e) { /* ignore */ }
+    $('md-folder').value = folder || last;
+    $('md-search').value = '';
+    $('media-dialog').showModal();
+    $('md-search').focus();
+    refreshMedia();
+  }
+
+  function refreshMedia() {
+    $('md-list').innerHTML = '<div class="md-empty muted">Loading…</div>';
+    return api('/media').then(function (data) {
+      media.files = data.files || [];
+      renderMedia();
+    }).catch(function (err) {
+      $('md-list').innerHTML = '<div class="md-empty muted">' + Highlight.escapeHtml(err.message) + '</div>';
+    });
+  }
+
+  function renderMedia() {
+    var list = $('md-list');
+    var term = $('md-search').value.trim().toLowerCase();
+    var currentFile = q() && q()[media.field] ? String(q()[media.field]) : '';
+    var files = media.files.filter(function (f) {
+      return f.kind === media.kind && (!term || f.path.toLowerCase().indexOf(term) !== -1);
+    });
+    list.innerHTML = '';
+    if (!files.length) {
+      list.innerHTML = '<div class="md-empty muted">' + (term ? 'No matching files.' :
+        'No ' + (media.kind === 'video' ? 'videos' : 'pictures') + ' in the media folder yet. Upload some above.') + '</div>';
+      return;
+    }
+    var lastFolder = null;
+    files.forEach(function (f) {
+      var folder = f.path.indexOf('/') !== -1 ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
+      if (folder !== lastFolder) {
+        lastFolder = folder;
+        var h = document.createElement('div');
+        h.className = 'md-folder';
+        h.textContent = folder ? folder + '/' : '(top of media folder)';
+        list.appendChild(h);
+      }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'md-item' + (f.path === currentFile ? ' current' : '');
+      b.title = f.path + ' · ' + (f.size / 1048576).toFixed(1) + ' MB';
+      var thumb = document.createElement('div');
+      thumb.className = 'md-thumb';
+      if (f.kind === 'image') {
+        var img = document.createElement('img');
+        img.loading = 'lazy';
+        img.alt = '';
+        img.src = '/thumbs/' + f.path.split('/').map(encodeURIComponent).join('/');
+        thumb.appendChild(img);
+      } else {
+        thumb.textContent = '🎬';
+      }
+      var name = document.createElement('div');
+      name.className = 'md-name';
+      name.textContent = f.path.slice(folder ? folder.length + 1 : 0);
+      b.appendChild(thumb);
+      b.appendChild(name);
+      b.addEventListener('click', function () { chooseMedia(f.path); });
+      list.appendChild(b);
+    });
+  }
+
+  function chooseMedia(path) {
+    var x = q();
+    $('media-dialog').close();
+    if (!x || readOnly()) return;
+    setField(media.field, path);
+    var input = media.field === 'videoFile' ? $('f-video') : $('f-image');
+    input.value = path;
+    if (media.field === 'videoFile') renderVideo(x); else { renderImage(x); if (x.type === 'grid') renderGrid(x); }
+    renderWarnings();
+    scheduleCheck();
+  }
+
+  $('md-search').addEventListener('input', renderMedia);
+  $('md-file').addEventListener('change', function () {
+    upload(Array.prototype.slice.call($('md-file').files));
+    $('md-file').value = '';
+  });
+
+  var drop = $('md-drop');
+  $('media-dialog').addEventListener('dragover', function (e) {
+    if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) {
+      e.preventDefault();
+      drop.classList.add('over');
+    }
+  });
+  $('media-dialog').addEventListener('dragleave', function (e) {
+    if (e.target === $('media-dialog') || !$('media-dialog').contains(e.relatedTarget)) drop.classList.remove('over');
+  });
+  $('media-dialog').addEventListener('drop', function (e) {
+    drop.classList.remove('over');
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    upload(Array.prototype.slice.call(e.dataTransfer.files));
+  });
+
+  function kindOf(name) {
+    if (/\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i.test(name)) return 'image';
+    if (/\.(mp4|m4v|webm|ogv|mov|mkv)$/i.test(name)) return 'video';
+    return null;
+  }
+
+  function upload(files) {
+    var folder = $('md-folder').value.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    try { localStorage.setItem(LAST_FOLDER_KEY, folder); } catch (e) { /* ignore */ }
+    var wanted = files.filter(function (f) { return kindOf(f.name); });
+    if (wanted.length < files.length) toast('Skipped files that are not pictures or videos', true);
+    var uploaded = [];
+    var chain = Promise.resolve();
+    wanted.forEach(function (file, i) {
+      chain = chain.then(function () {
+        return sendFile(file, folder, false, i + 1, wanted.length).then(function (res) { if (res) uploaded.push(res); });
+      });
+    });
+    chain.then(function () {
+      $('md-progress').hidden = true;
+      return refreshMedia();
+    }).then(function () {
+      var match = uploaded.filter(function (u) { return u.kind === media.kind; });
+      if (uploaded.length) toast('Uploaded ' + uploaded.length + ' file' + (uploaded.length === 1 ? '' : 's'));
+      // One file of the right kind: use it straight away.
+      if (match.length === 1 && uploaded.length === 1) chooseMedia(match[0].path);
+    });
+  }
+
+  function sendFile(file, folder, overwrite, n, total) {
+    return new Promise(function (resolve) {
+      var xhr = new XMLHttpRequest();
+      var url = '/api/editor/media?name=' + encodeURIComponent(file.name) +
+        (folder ? '&folder=' + encodeURIComponent(folder) : '') + (overwrite ? '&overwrite=1' : '');
+      xhr.open('POST', url);
+      xhr.setRequestHeader('X-Trivia-Editor', '1');
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      var prog = $('md-progress');
+      prog.hidden = false;
+      var label = prog.querySelector('.label');
+      var bar = prog.querySelector('.bar');
+      xhr.upload.onprogress = function (e) {
+        if (!e.lengthComputable) return;
+        var pct = Math.round((e.loaded / e.total) * 100);
+        bar.style.width = (pct * 0.6) + '%';
+        label.textContent = 'Uploading ' + file.name + (total > 1 ? ' (' + n + ' of ' + total + ')' : '') + ': ' + pct + '%';
+      };
+      xhr.onload = function () {
+        var data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (e) { /* ignore */ }
+        if (xhr.status === 201) return resolve(data);
+        if (xhr.status === 409 && data && data.existing) {
+          if (confirm('"' + data.existing + '" is already in the media folder.\n\nOK: replace it with the new file.\nCancel: keep and use the existing file.')) {
+            var exactName = data.existing.slice(data.existing.lastIndexOf('/') + 1);
+            if (exactName !== file.name) {
+              toast('A file with the same name in different letter case exists; rename your file first.', true);
+              return resolve(null);
+            }
+            return sendFile(file, folder, true, n, total).then(resolve);
+          }
+          return resolve({ path: data.existing, kind: kindOf(data.existing) });
+        }
+        toast((data && data.error) || ('Upload failed (' + xhr.status + ')'), true);
+        resolve(null);
+      };
+      xhr.onerror = function () { toast('Upload failed: lost connection to the server', true); resolve(null); };
+      xhr.send(file);
+    });
+  }
+
+  // ------------------------------------------------------------------ start
+
+  loadSets().then(function () {
+    var params = new URLSearchParams(location.search);
+    var want = params.get('set');
+    var last = null;
+    try { last = localStorage.getItem(LAST_SET_KEY); } catch (e) { /* ignore */ }
+    var names = sets.map(function (s) { return s.name; });
+    var name = [want, last, activeSet, 'questions'].find(function (n) { return n && names.indexOf(n) !== -1; }) || names[0];
+    if (name) return openSet(name, { force: true });
+  }).catch(function (err) {
+    var b = $('banner');
+    b.hidden = false;
+    b.className = 'banner error';
+    b.textContent = err.status === 403 ? err.message : 'Could not load the question sets: ' + err.message;
+  });
+
+  window.TriviaEditor = {
+    state: function () { return { cur: cur, sel: sel, dirty: dirty, tryReveals: tryReveals }; },
+  };
+})();

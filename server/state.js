@@ -16,6 +16,8 @@ const PLAYBACK_STATUSES = ['idle', 'loading', 'ready', 'playing', 'paused', 'end
 function defaultState() {
   return {
     version: 1,
+    // Which question set (data/<name>.json) is loaded. Set by the server, not by commands.
+    activeSet: null,
     questionId: null,
     stage: 'standby',
     highlights: false,
@@ -62,6 +64,21 @@ function selectQuestion(state, id, q) {
     imageShown: false,
     video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
     playback: idlePlayback(id),
+    buzzer: { ...defaultBuzzer(), resultSeq: state.buzzer.resultSeq },
+  };
+}
+
+/** Nothing selected, TV on standby; teams, scores and settings are kept. */
+function clearSelection(state) {
+  return {
+    ...state,
+    questionId: null,
+    stage: 'standby',
+    highlights: false,
+    imageShown: false,
+    grid: null,
+    video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
+    playback: idlePlayback(null),
     buzzer: { ...defaultBuzzer(), resultSeq: state.buzzer.resultSeq },
   };
 }
@@ -260,6 +277,7 @@ function sanitizeState(raw, questions) {
   const base = defaultState();
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base };
+  if (typeof raw.activeSet === 'string') s.activeSet = raw.activeSet;
   if (typeof raw.questionId === 'string' && questions.get(raw.questionId)) s.questionId = raw.questionId;
   const q = s.questionId ? questions.get(s.questionId) : null;
   if (stagesFor(q).includes(raw.stage)) s.stage = raw.stage;
@@ -313,6 +331,11 @@ class StateStore extends EventEmitter {
     return true;
   }
 
+  /** A different question set was loaded: clear the selection, keep teams and scores. */
+  useSet(name) {
+    return this._set({ ...clearSelection(this.state), activeSet: name });
+  }
+
   dispatch(cmd) {
     return this._set(applyCommand(this.state, cmd, this.questions));
   }
@@ -331,9 +354,7 @@ class StateStore extends EventEmitter {
   /** Called when questions.json changes: drop a selection that no longer exists. */
   revalidate() {
     const s = this.state;
-    if (s.questionId && !this.questions.get(s.questionId)) {
-      return this._set({ ...defaultState(), displays: s.displays, video: { ...s.video, cmdSeq: s.video.cmdSeq + 1, playing: false, position: null } });
-    }
+    if (s.questionId && !this.questions.get(s.questionId)) return this._set(clearSelection(s));
     // Question may have changed type; keep stage and grid valid.
     const q = s.questionId ? this.questions.get(s.questionId) : null;
     let next = s;

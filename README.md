@@ -197,8 +197,38 @@ Things to know about controllers in browsers:
 
 ## 5. Writing questions
 
-Questions live in **`data/questions.json`**. The server reloads the file **automatically when you save it**. Use
-**Reload questions** on `/control` after copying new media files.
+### Question sets
+
+Each quiz is its own file in the **`data`** folder, called a **question set**: `data/movie-night.json` is the set
+"movie-night". `data/questions.json` holds the **samples**; it is the only file in `data/` that goes into git, so
+your own quizzes never end up on GitHub.
+
+Pick the set for the game with **Question set** at the top of `/control`. Switching puts the TV on standby and keeps
+teams and scores. The server remembers the choice across restarts.
+
+### The question editor
+
+Open **`http://localhost:3000/editor`** (or **Edit questions ↗** on `/control`) on the computer running the server.
+For safety it doesn't open from other devices; start the server with `TRIVIA_EDITOR_REMOTE=1` to allow that.
+
+- **Sets:** create, duplicate, rename and delete sets at the top. The samples are read-only: use **Duplicate** to
+  make your own copy. **Use for the game** loads the set on `/control`.
+- **Questions:** add one of each type at the bottom left; reorder with ↑ ↓ or by dragging; duplicate or delete.
+  The ID is filled in from the prompt until you change it.
+- **Pictures and videos:** **Choose or upload…** opens the media browser. Drag files onto it (or pick them) to copy
+  them into the media folder, into the folder you type.
+- **Video clips:** play or scrub the video (`K` play/pause, `J`/`L` ±1 s, `,`/`.` one frame), then press **Set
+  start here** / **Set end here**. **▶ Play clip** plays just that part.
+- **Grid questions:** set the starting grid and scoring, and click tiles in the preview to try the reveal.
+- Problems (a missing file, a highlight that isn't in the text, a duplicate ID…) appear above the form and as ⚠ in
+  the list while you type.
+- Nothing is written until you press **Save** (or `Ctrl+S`). If the set is in use, the game picks up the change at
+  once. If the file was changed in a text editor meanwhile, the editor asks before overwriting it.
+
+### Editing the files by hand
+
+The sets are plain JSON, so you can also edit them in any text editor. The server reloads the active set
+**automatically when you save it**. Use **Reload questions** on `/control` after copying new media files.
 
 ```json
 {
@@ -302,21 +332,25 @@ there to try that question. The other video file is missing on purpose, to show 
 | "Video format not supported or file missing" | Convert the video to H.264/AAC MP4, and check the path and letter case. |
 | A question shows ⚠ | Open it in `/control`; the right column lists exactly what is wrong. |
 | Start a game from the beginning | Stop the server and delete `state/state.json`. |
+| `/editor` says it only opens on the computer running the server | Open it there via `http://localhost:3000/editor`, or start the server with `TRIVIA_EDITOR_REMOTE=1`. |
 
 ## 7. For developers
 
 ```
 server/
   index.js       createServer(): Express + Socket.IO, routes, config (PORT, TRIVIA_HOST, TRIVIA_* dirs)
-  questions.js   load/validate/watch questions.json; media path + case checks; save() for a future editor
+  questions.js   load/validate/watch the active question set; media path + case checks
+  sets.js        question sets: the *.json files in data/ (list, read, write, create, rename, delete)
+  editor.js      /editor page + API (sets, warnings, media list, uploads); this computer only by default
   state.js       pure state machine (applyCommand/applyPlayback) + persistence to state/state.json
   sockets.js     Socket.IO protocol: full snapshot on every (re)connect, 'cmd' from control, 'playback' from display
   media.js       /media (range requests) and /thumbs (sharp, cached in .cache/thumbs)
 public/
   display/       TV page (display.js renders state, video.js plays clips)
   control/       host page
-  shared/        socket client, highlight + clip helpers (also used by the Node tests)
-data/questions.json   question set
+  editor/        question editor
+  shared/        socket client, highlight, clip and grid helpers (also used by the Node tests)
+data/questions.json   sample question set (other files in data/ are your own sets, not committed)
 media/                your images and videos
 test/                 node:test suites
 ```

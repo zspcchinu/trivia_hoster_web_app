@@ -7,6 +7,10 @@ node_modules/
 # Runtime game state (position is restored from here on restart)
 state/
 
+# Your own question sets: only the samples (data/questions.json) are committed
+data/*
+!data/questions.json
+
 # User-supplied media: keep the committed samples, ignore everything else
 media/*
 !media/samples/

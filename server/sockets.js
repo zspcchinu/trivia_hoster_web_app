@@ -3,7 +3,8 @@
 // Socket.IO protocol
 //   client -> server
 //     handshake auth: { role: 'display' | 'control' }
-//     'cmd'      (control only) { type, ... } with optional ack callback
+//     'cmd'      (control only) { type, ... } with optional ack callback;
+//                { type: 'useSet', name } loads another question set (data/<name>.json)
 //     'playback' (display only) { questionId, cmdSeq, mode, status, time, duration, error }
 //   server -> client
 //     'questions' full question payload (on connect and whenever questions.json changes)
@@ -15,7 +16,7 @@
 const ROLES = new Set(['display', 'control']);
 const DISPLAY_ROOM = 'displays';
 
-function attachSockets(io, { state, questions, log = console }) {
+function attachSockets(io, { state, questions, log = console, switchSet = null }) {
   const displayCount = () => {
     const room = io.of('/').adapter.rooms.get(DISPLAY_ROOM);
     return room ? room.size : 0;
@@ -37,10 +38,17 @@ function attachSockets(io, { state, questions, log = console }) {
       const reply = typeof ack === 'function' ? ack : () => {};
       if (role !== 'control') return reply({ ok: false, error: 'only the control page can send commands' });
       try {
+        // Switching question sets loads a different file, so it isn't a pure state command.
+        if (cmd && cmd.type === 'useSet') {
+          if (!switchSet) return reply({ ok: false, error: 'question sets are not available' });
+          if (cmd.name === state.get().activeSet) return reply({ ok: true, changed: false });
+          switchSet(String(cmd.name));
+          return reply({ ok: true, changed: true });
+        }
         const changed = state.dispatch(cmd);
         reply({ ok: true, changed });
       } catch (err) {
-        log.error('command failed', cmd, err);
+        if (!err.status) log.error('command failed', cmd, err);
         reply({ ok: false, error: err.message });
       }
     });

@@ -25,10 +25,13 @@
       byId = new Map(questions.map(function (q) { return [q.id, q]; }));
       renderList();
       render();
+      loadSets();
     },
     onState: function (s) {
+      var setChanged = !state || state.activeSet !== s.activeSet;
       state = s;
       render();
+      if (setChanged) loadSets();
     },
     onStatus: function (status) {
       connected = status === 'connected';
@@ -811,6 +814,52 @@
       onChange: function () { render(); },
     });
   }
+
+  // ------------------------------------------------------------ question sets
+
+  var setList = [];
+
+  function loadSets() {
+    return fetch('/api/sets').then(function (r) { return r.json(); }).then(function (data) {
+      setList = data.sets || [];
+      renderSets();
+    }).catch(function () { /* keep the last list */ });
+  }
+
+  function renderSets() {
+    var sel = $('set-select');
+    if (document.activeElement === sel) return; // don't rebuild while the host is choosing
+    var active = state && state.activeSet;
+    sel.innerHTML = '';
+    var names = setList.map(function (x) { return x.name; });
+    if (active && names.indexOf(active) === -1) setList.push({ name: active, questions: null });
+    setList.forEach(function (x) {
+      var o = document.createElement('option');
+      o.value = x.name;
+      o.textContent = (x.sample ? 'Samples' : x.name) +
+        (x.error ? ' (problem: ' + x.error + ')' : x.questions != null ? ' (' + x.questions + ')' : '');
+      sel.appendChild(o);
+    });
+    sel.value = active || '';
+    sel.disabled = !connected;
+  }
+
+  $('set-select').addEventListener('focus', loadSets);
+  $('set-select').addEventListener('change', function () {
+    var sel = $('set-select');
+    var name = sel.value;
+    sel.blur();
+    if (!state || name === state.activeSet) return;
+    var live = state.stage !== 'standby';
+    if (live && !window.confirm('Switch to the question set "' + name + '"? The TV goes to standby. Teams and scores are kept.')) {
+      sel.value = state.activeSet;
+      return;
+    }
+    send({ type: 'useSet', name: name }).then(function (ack) {
+      if (ack && ack.ok) toast('Question set: ' + name);
+      renderSets();
+    });
+  });
 
   onClick('reload', function () {
     fetch('/api/questions/reload', { method: 'POST' })

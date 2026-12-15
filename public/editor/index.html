@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Question Editor</title>
+  <link rel="stylesheet" href="/shared/common.css">
+  <link rel="stylesheet" href="/editor/editor.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Question Editor</div>
+    <label class="set-pick">
+      <span class="muted small">Set</span>
+      <select id="set-select" aria-label="Question set"></select>
+    </label>
+    <div class="set-actions">
+      <button id="set-new" class="btn btn-small" type="button">New set</button>
+      <button id="set-dup" class="btn btn-small" type="button">Duplicate</button>
+      <button id="set-rename" class="btn btn-small" type="button">Rename</button>
+      <button id="set-delete" class="btn btn-small btn-bad" type="button">Delete</button>
+    </div>
+    <span id="set-live" class="pill pill-ok" hidden title="The game on /control is using this set">● In use for the game</span>
+    <button id="set-activate" class="btn btn-small" type="button" title="Load this set on /control (the TV goes to standby; teams and scores are kept)">Use for the game</button>
+    <div class="spacer"></div>
+    <span id="save-status" class="muted small"></span>
+    <button id="save" class="btn btn-primary" type="button" title="Save (Ctrl+S)">Save</button>
+    <a class="toplink" href="/control" target="_blank" rel="noopener">Control ↗</a>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="layout">
+    <aside class="list-col">
+      <div class="list-head">
+        <h2>Questions <span id="count" class="muted"></span></h2>
+      </div>
+      <ol id="qlist" class="qlist"></ol>
+      <div class="add-row">
+        <span class="muted small">Add</span>
+        <button class="btn btn-small add-q" type="button" data-type="text">📝 Text</button>
+        <button class="btn btn-small add-q" type="button" data-type="image">🖼️ Image</button>
+        <button class="btn btn-small add-q" type="button" data-type="grid">🧩 Grid</button>
+        <button class="btn btn-small add-q" type="button" data-type="video">🎬 Video</button>
+      </div>
+    </aside>
+
+    <main class="form-col">
+      <div id="empty" class="empty muted">Pick a question on the left, or add one.</div>
+
+      <form id="form" class="qform" autocomplete="off" hidden>
+        <fieldset id="fields">
+          <div class="form-head">
+            <div class="type-pick" role="radiogroup" aria-label="Question type">
+              <button type="button" class="type-btn" data-type="text">📝 Text</button>
+              <button type="button" class="type-btn" data-type="image">🖼️ Image</button>
+              <button type="button" class="type-btn" data-type="grid">🧩 Grid reveal</button>
+              <button type="button" class="type-btn" data-type="video">🎬 Video</button>
+            </div>
+            <div class="q-actions">
+              <button id="q-up" class="btn btn-small" type="button" title="Move up">↑</button>
+              <button id="q-down" class="btn btn-small" type="button" title="Move down">↓</button>
+              <button id="q-dup" class="btn btn-small" type="button">Duplicate</button>
+              <button id="q-delete" class="btn btn-small btn-bad" type="button">Delete</button>
+            </div>
+          </div>
+
+          <div id="q-warnings" class="warnings" hidden></div>
+
+          <div class="grid2">
+            <label class="field">
+              <span>Prompt <em>shown on the TV</em></span>
+              <textarea id="f-prompt" rows="3" data-field="prompt"></textarea>
+            </label>
+            <label class="field">
+              <span>Answer <em>shown on the reveal</em></span>
+              <textarea id="f-answer" rows="3" data-field="answer"></textarea>
+            </label>
+          </div>
+
+          <div class="grid4">
+            <label class="field">
+              <span>Category</span>
+              <input id="f-category" type="text" data-field="category" list="categories">
+              <datalist id="categories"></datalist>
+            </label>
+            <label class="field">
+              <span>Points</span>
+              <input id="f-points" type="number" step="any" min="0" data-field="points" data-number>
+            </label>
+            <label class="field">
+              <span>ID <em>unique; saved games refer to it</em></span>
+              <input id="f-id" type="text" data-field="id">
+            </label>
+            <div></div>
+          </div>
+
+          <label class="field">
+            <span>Host notes <em>only you see these, on /control</em></span>
+            <textarea id="f-notes" rows="2" data-field="hostNotes"></textarea>
+          </label>
+
+          <label class="field">
+            <span>Highlights <em>words or phrases from the prompt or answer you can highlight during the game, one per line</em></span>
+            <textarea id="f-highlights" rows="2"></textarea>
+          </label>
+          <div id="hl-preview" class="hl-preview"></div>
+
+          <!-- Image / grid: one picture -->
+          <section id="sec-image" class="section" hidden>
+            <h3 id="image-title">Picture</h3>
+            <div class="media-row">
+              <div id="image-preview" class="image-preview"><span class="muted small">No picture chosen</span></div>
+              <div class="media-side">
+                <label class="field">
+                  <span>File <em>inside the media folder</em></span>
+                  <input id="f-image" type="text" data-field="imageFile" placeholder="round1/picture.jpg">
+                </label>
+                <button class="btn pick-media" type="button" data-kind="image" data-field="imageFile">Choose or upload a picture…</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Grid settings -->
+          <section id="sec-grid" class="section" hidden>
+            <h3>Grid reveal</h3>
+            <div class="grid-settings">
+              <label class="field">
+                <span>Starting grid</span>
+                <span class="inline">
+                  <select id="f-grid-cols" aria-label="Columns"></select>
+                  <span class="muted">×</span>
+                  <select id="f-grid-rows" aria-label="Rows"></select>
+                </span>
+              </label>
+              <label class="field">
+                <span>Minus per tile <em>after the first</em></span>
+                <input id="f-ppt" type="number" step="any" min="0" data-field="pointsPerTile" data-number placeholder="1">
+              </label>
+              <label class="field">
+                <span>Minimum points</span>
+                <input id="f-minp" type="number" step="any" min="0" data-field="minPoints" data-number placeholder="1">
+              </label>
+            </div>
+            <div id="grid-values" class="muted small"></div>
+            <div class="grid-try">
+              <canvas id="grid-canvas" class="grid-canvas"></canvas>
+              <div class="muted small">Try it: click tiles to uncover them like during the game.
+                <a id="grid-reset" class="btn btn-small try-btn" href="#" role="button">Cover all</a></div>
+            </div>
+          </section>
+
+          <!-- Video -->
+          <section id="sec-video" class="section" hidden>
+            <h3>Video</h3>
+            <div class="media-side">
+              <label class="field">
+                <span>File <em>inside the media folder</em></span>
+                <input id="f-video" type="text" data-field="videoFile" placeholder="round2/scene.mp4">
+              </label>
+              <button class="btn pick-media" type="button" data-kind="video" data-field="videoFile">Choose or upload a video…</button>
+            </div>
+            <div id="video-box" class="video-box">
+              <video id="video" preload="auto" controls playsinline></video>
+              <div class="scrub-row">
+                <span id="v-time" class="v-time">0:00.00 / 0:00.00</span>
+                <button class="btn btn-small step" type="button" data-step="-1" title="Back 1 second (J)">−1s</button>
+                <button class="btn btn-small step" type="button" data-step="-0.04" title="Back one frame (,)">−1 frame</button>
+                <button class="btn btn-small step" type="button" data-step="0.04" title="Forward one frame (.)">+1 frame</button>
+                <button class="btn btn-small step" type="button" data-step="1" title="Forward 1 second (L)">+1s</button>
+                <span class="muted small">Keys while the video has focus: <kbd>K</kbd> play/pause, <kbd>J</kbd>/<kbd>L</kbd> ±1 s, <kbd>,</kbd>/<kbd>.</kbd> one frame</span>
+              </div>
+            </div>
+            <div class="clips">
+              <div class="clip" data-clip="questionClip">
+                <div class="clip-title">Question clip <em>plays in the question stage and stops on its last frame</em></div>
+                <div class="clip-row">
+                  <label class="field"><span>Start</span><input type="text" class="clip-start" placeholder="0"></label>
+                  <button class="btn btn-small set-time" type="button" data-which="start">Set start here</button>
+                  <label class="field"><span>End</span><input type="text" class="clip-end" placeholder="e.g. 0:18"></label>
+                  <button class="btn btn-small set-time" type="button" data-which="end">Set end here</button>
+                  <button class="btn btn-small play-clip" type="button">▶ Play clip</button>
+                </div>
+              </div>
+              <div class="clip" data-clip="revealClip">
+                <div class="clip-title">Reveal clip <em>plays on "Play full clip" after the answer</em>
+                  <label class="check"><input type="checkbox" id="whole-video"> Whole video</label></div>
+                <div class="clip-row">
+                  <label class="field"><span>Start</span><input type="text" class="clip-start" placeholder="0"></label>
+                  <button class="btn btn-small set-time" type="button" data-which="start">Set start here</button>
+                  <label class="field"><span>End</span><input type="text" class="clip-end" placeholder="e.g. 0:18"></label>
+                  <button class="btn btn-small set-time" type="button" data-which="end">Set end here</button>
+                  <button class="btn btn-small play-clip" type="button">▶ Play clip</button>
+                </div>
+              </div>
+            </div>
+            <div class="muted small">Times are seconds (<code>12.5</code>) or minutes:seconds (<code>1:02.5</code>).</div>
+          </section>
+        </fieldset>
+      </form>
+    </main>
+  </div>
+
+  <!-- Media browser + upload -->
+  <dialog id="media-dialog" class="media-dialog">
+    <form method="dialog" class="md-head">
+      <h2 id="md-title">Choose a file</h2>
+      <input id="md-search" type="search" placeholder="Search files…">
+      <button class="btn btn-small" value="cancel">Close</button>
+    </form>
+    <div id="md-drop" class="md-drop">
+      <div>Drop files here to upload, or
+        <label class="btn btn-small upload-btn">pick files<input id="md-file" type="file" multiple hidden></label></div>
+      <label class="small">into folder <input id="md-folder" type="text" placeholder="(top of media folder)"></label>
+      <div id="md-progress" class="md-progress" hidden><div class="bar"></div><span class="label"></span></div>
+    </div>
+    <div id="md-list" class="md-list"></div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/shared/highlight.js"></script>
+  <script src="/shared/clip.js"></script>
+  <script src="/shared/grid.js"></script>
+  <script src="/editor/editor.js"></script>
+</body>
+</html>

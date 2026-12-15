@@ -13,8 +13,13 @@
     <div id="conn" class="pill pill-bad">Connecting…</div>
     <div id="displays" class="pill">No display</div>
     <div class="spacer"></div>
+    <label class="set-pick" title="Question set: a file in the data folder. Switching puts the TV on standby; teams and scores are kept.">
+      <span class="muted small">Question set</span>
+      <select id="set-select"></select>
+    </label>
+    <a class="toplink" href="/editor" target="_blank" rel="noopener" title="Opens the question editor (only on this computer)">Edit questions ↗</a>
     <a class="toplink" href="/display" target="_blank" rel="noopener">Open display ↗</a>
-    <button id="reload" class="btn btn-small" type="button" title="Re-read questions.json and re-check media files">Reload questions</button>
+    <button id="reload" class="btn btn-small" type="button" title="Re-read the question set and re-check media files">Reload questions</button>
   </header>
 
   <div id="banner" class="banner" hidden></div>

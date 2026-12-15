@@ -457,7 +457,7 @@
     if (!x) { stopVideo(); return; }
     $('fields').disabled = readOnly();
 
-    document.querySelectorAll('.type-btn').forEach(function (b) {
+    document.querySelectorAll('.type-btn[data-type]').forEach(function (b) {
       b.classList.toggle('on', b.dataset.type === x.type);
       b.setAttribute('aria-checked', String(b.dataset.type === x.type));
     });
@@ -556,7 +556,7 @@
     li.querySelector('.qicon').textContent = TYPE_ICON[x.type] || '•';
   }
 
-  document.querySelectorAll('.type-btn').forEach(function (b) {
+  document.querySelectorAll('.type-btn[data-type]').forEach(function (b) {
     b.addEventListener('click', function () {
       var x = q();
       if (!x || readOnly() || x.type === b.dataset.type) return;
@@ -751,7 +751,14 @@
 
   function clipEl(name) { return document.querySelector('.clip[data-clip="' + name + '"]'); }
   function fileField(x) { return x.type === 'audio' ? 'audioFile' : 'videoFile'; }
-  function sourceKind(x) { return x.youtube !== undefined ? 'youtube' : 'file'; }
+  // A question with neither a link nor a file starts on YouTube. Picking "File" for it is remembered
+  // here (in the page only, so nothing extra is saved in the question).
+  var pickedFile = new WeakSet();
+  function sourceKind(x) {
+    if (x.youtube !== undefined) return 'youtube';
+    if (x[fileField(x)] || pickedFile.has(x)) return 'file';
+    return 'youtube';
+  }
 
   /** YouTube id from a link or id (same rules as the server). */
   function youtubeId(text) {
@@ -870,10 +877,12 @@
       if (b.dataset.source === 'youtube') {
         if (x[fileField(x)] && !confirm('Use YouTube instead of the file "' + x[fileField(x)] + '"?')) return;
         delete x[fileField(x)];
+        pickedFile.delete(x);
         x.youtube = '';
       } else {
         if (x.youtube && !confirm('Use a file from the media folder instead of the YouTube link?')) return;
         delete x.youtube;
+        pickedFile.add(x);
       }
       markDirty();
       renderVideo(x);

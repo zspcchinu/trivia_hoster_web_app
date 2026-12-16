@@ -1,6 +1,7 @@
 'use strict';
 
 const Grid = require('../public/shared/grid.js');
+const Clues = require('../public/shared/clues.js');
 
 // Teams, scores and the buzzer round. Pure functions over the game state, used by
 // state.js. Controller pairing is NOT here: gamepads are read by the /control page,
@@ -18,6 +19,7 @@ const MAX_NAME = 40;
 /** Points for a correct answer right now (grid questions lose value as tiles open). */
 function questionPoints(q, state) {
   if (q && q.type === 'grid') return Grid.value(q, state.grid ? state.grid.reveals.length : 0);
+  if (q && q.type === 'clues') return Clues.value(q, state.cluesShown, DEFAULT_POINTS);
   return q && q.points != null ? q.points : DEFAULT_POINTS;
 }
 

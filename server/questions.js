@@ -11,8 +11,9 @@ const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
 const Grid = require('../public/shared/grid.js');
+const Clues = require('../public/shared/clues.js');
 
-const TYPES = ['text', 'image', 'video', 'grid', 'audio'];
+const TYPES = ['text', 'image', 'video', 'grid', 'audio', 'clues'];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|webm|ogv|mov|mkv)$/i;
 const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba)$/i;
@@ -236,6 +237,10 @@ function normalizeQuestion(raw, index, mediaDir) {
     grid: null, // grid questions: starting [cols, rows]
     minPoints: null,
     pointsPerTile: null,
+    // Picture clue questions: [{ imageFile, caption, url, thumbUrl, ok, status }] and the
+    // points lost per extra picture shown (0: fixed points).
+    clues: null,
+    pointsPerClue: null,
     questionClip: null,
     revealClip: null,
     media: null, // { url, thumbUrl?, ok, status }
@@ -294,6 +299,47 @@ function normalizeQuestion(raw, index, mediaDir) {
     if (q.points === null) q.points = q.grid[0] * q.grid[1];
     q.pointsPerTile = num('pointsPerTile', 1);
     q.minPoints = Math.min(num('minPoints', 1), q.points);
+  } else if (type === 'clues') {
+    q.clues = [];
+    const list = Array.isArray(r.clues) ? r.clues : [];
+    if (r.clues !== undefined && !Array.isArray(r.clues)) warnings.push('clues must be a list of pictures');
+    if (!list.length) warnings.push('No pictures yet: add some clues');
+    if (list.length > Clues.MAX) warnings.push(`Only the first ${Clues.MAX} pictures are used`);
+    list.slice(0, Clues.MAX).forEach((item, i) => {
+      const raw = typeof item === 'string' ? { imageFile: item } : item && typeof item === 'object' ? item : {};
+      const clue = { imageFile: null, caption: str(raw.caption).trim(), url: null, thumbUrl: null, ok: false, status: 'invalid' };
+      const label = `Picture ${i + 1}`;
+      const n = normalizeMediaPath(raw.imageFile);
+      if (n.error) {
+        warnings.push(`${label}: ${n.error}`);
+      } else {
+        clue.imageFile = n.rel;
+        if (!IMAGE_EXT.test(n.rel)) warnings.push(`${label}: "${n.rel}" does not look like an image file`);
+        const check = checkMediaFile(mediaDir, n.rel);
+        if (check.status === 'missing') {
+          warnings.push(`${label}: media file not found: media/${n.rel}`);
+          clue.status = 'missing';
+        } else {
+          if (check.status === 'case-mismatch') {
+            warnings.push(`${label}: filename case differs: "${n.rel}" but the file is "${check.actual}". This breaks on Linux; fix the spelling.`);
+          }
+          clue.url = mediaUrl('/media/', check.actual);
+          clue.thumbUrl = mediaUrl('/thumbs/', check.actual);
+          clue.ok = check.status === 'ok';
+          clue.status = check.status;
+        }
+      }
+      q.clues.push(clue);
+    });
+    const num = (field, fallback) => {
+      const v = r[field];
+      if (v === undefined || v === null) return fallback;
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+      warnings.push(`${field} "${v}" is not a number of 0 or more; using ${fallback}`);
+      return fallback;
+    };
+    q.pointsPerClue = num('pointsPerClue', 0);
+    if (q.pointsPerClue) q.minPoints = num('minPoints', 1);
   } else if (type === 'video' || type === 'audio') {
     const fileField = type === 'video' ? 'videoFile' : 'audioFile';
     const hasYouTube = r.youtube !== undefined && r.youtube !== null && r.youtube !== '';

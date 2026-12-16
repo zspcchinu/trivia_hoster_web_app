@@ -142,6 +142,22 @@
           time: areas already uncovered stay uncovered. Reveal answer shows the whole picture.</div>
       </section>
 
+      <section id="clues-card" class="card" hidden>
+        <div class="card-head">
+          <h3>Picture clues</h3>
+          <span id="clues-value" class="grid-value"></span>
+        </div>
+        <div id="clues-strip" class="clues-strip"></div>
+        <div id="clues-status" class="status-line"></div>
+        <div class="clues-buttons">
+          <button id="clues-next" class="btn" type="button"><span class="key">G</span>Show next picture</button>
+          <button id="clues-hide" class="btn" type="button"><span class="key">U</span>Hide last</button>
+          <button id="clues-all" class="btn" type="button">Show all</button>
+        </div>
+        <div class="muted small grid-help">Click a picture to show it and the ones before it; click a showing picture
+          to hide it and the ones after. Reveal answer shows every picture with its caption.</div>
+      </section>
+
       <section id="video-card" class="card" hidden>
         <div class="card-head">
           <h3 id="video-title">Video</h3>
@@ -218,6 +234,7 @@
             <div id="pv-prompt" class="pv-prompt"></div>
             <div id="pv-video" class="pv-video" hidden></div>
             <canvas id="pv-grid" class="pv-grid" hidden></canvas>
+            <div id="pv-clues" class="pv-clues" hidden></div>
             <div id="pv-answer" class="pv-answer"></div>
           </div>
           <div id="pv-buzz" class="pv-buzz" hidden></div>
@@ -236,7 +253,7 @@
     <span><kbd>D</kbd> done</span>
     <span><kbd>H</kbd> highlights</span>
     <span><kbd>I</kbd> image</span>
-    <span><kbd>G</kbd>/<kbd>U</kbd> grid tile/undo</span>
+    <span><kbd>G</kbd>/<kbd>U</kbd> tile or picture / undo</span>
     <span><kbd>R</kbd> replay clip</span>
     <span><kbd>P</kbd> play/pause</span>
     <span><kbd>F</kbd> reveal clip</span>
@@ -252,6 +269,7 @@
   <script src="/shared/socket-client.js"></script>
   <script src="/shared/highlight.js"></script>
   <script src="/shared/grid.js"></script>
+  <script src="/shared/clues.js"></script>
   <script src="/shared/clip.js"></script>
   <script src="/shared/players.js"></script>
   <script src="/shared/clip-driver.js"></script>

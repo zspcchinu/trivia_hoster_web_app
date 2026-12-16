@@ -50,7 +50,8 @@
     el.standby.classList.toggle('on', stage === 'standby');
 
     if (q) {
-      var pts = q.type === 'grid' ? Grid.value(q, state.grid ? state.grid.reveals.length : 0) : q.points;
+      var pts = q.type === 'grid' ? Grid.value(q, state.grid ? state.grid.reveals.length : 0)
+        : q.type === 'clues' && q.pointsPerClue ? Clues.value(q, Math.max(1, state.cluesShown)) : q.points;
       var meta = [q.category, pts != null ? pts + (pts === 1 ? ' point' : ' points') : null]
         .filter(Boolean).join('  ·  ');
       el.meta.textContent = meta;
@@ -67,6 +68,7 @@
 
     if (window.DisplayVideo) window.DisplayVideo.update(q, state);
     renderGrid(q, stage);
+    renderClues(q, stage);
     renderBuzzer(stage);
 
     fitAll();
@@ -89,6 +91,7 @@
     } else {
       gridImg.removeAttribute('src');
     }
+    buildClues(q);
     grid.seen = null; // don't animate tiles that were already open before this load
     grid.cover = null;
     preloadNext(q);
@@ -103,6 +106,73 @@
       img.src = next.media.url;
       preloaded.set(next.media.url, img);
     }
+  }
+
+  // ------------------------------------------------------------ picture clues
+
+  var cluesBox = $('clues');
+  var cluesShownBefore = null; // pictures already on screen (no fade-in for those)
+
+  /** One tile per picture, built when the question is selected; images load right away. */
+  function buildClues(q) {
+    cluesBox.innerHTML = '';
+    cluesShownBefore = null;
+    var list = q && q.type === 'clues' ? q.clues || [] : [];
+    cluesBox.hidden = !list.length;
+    if (!list.length) return;
+    var n = list.length;
+    var rows = n <= 4 ? 1 : n <= 8 ? 2 : 3;
+    var cols = Math.ceil(n / rows);
+    cluesBox.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+    cluesBox.style.gridTemplateRows = 'repeat(' + rows + ', minmax(0, 1fr))';
+    cluesBox.dataset.rows = rows;
+    list.forEach(function (c, i) {
+      var tile = document.createElement('figure');
+      tile.className = 'clue';
+      var pic = document.createElement('div');
+      pic.className = 'clue-pic';
+      var hidden = document.createElement('div');
+      hidden.className = 'clue-hidden';
+      hidden.textContent = String(i + 1);
+      pic.appendChild(hidden);
+      if (c.url) {
+        var img = document.createElement('img');
+        img.alt = '';
+        img.decoding = 'async';
+        img.src = c.url; // loads now, while the TV still shows standby
+        pic.appendChild(img);
+      } else {
+        var miss = document.createElement('div');
+        miss.className = 'clue-missing';
+        miss.textContent = '?';
+        pic.appendChild(miss);
+      }
+      var cap = document.createElement('figcaption');
+      cap.className = 'clue-cap';
+      cap.textContent = c.caption || '';
+      tile.appendChild(pic);
+      tile.appendChild(cap);
+      cluesBox.appendChild(tile);
+    });
+  }
+
+  function renderClues(q, stage) {
+    if (!q || q.type !== 'clues') return;
+    var reveal = stage === 'answer';
+    var shown = reveal ? Clues.count(q) : Clues.clampShown(q, state.cluesShown);
+    var anyCaption = (q.clues || []).some(function (c) { return c.caption; });
+    cluesBox.classList.toggle('with-captions', reveal && anyCaption);
+    Array.prototype.forEach.call(cluesBox.children, function (tile, i) {
+      var on = i < shown;
+      var fresh = on && !tile.classList.contains('on') && cluesShownBefore !== null && i >= cluesShownBefore;
+      tile.classList.toggle('on', on);
+      if (fresh) {
+        tile.classList.remove('fade');
+        void tile.offsetWidth; // restart the animation
+        tile.classList.add('fade');
+      }
+    });
+    cluesShownBefore = shown;
   }
 
   // ------------------------------------------------------------ grid reveal
@@ -261,7 +331,7 @@
 
   function fitAll() {
     var vmin = Math.min(window.innerWidth, window.innerHeight) / 100;
-    var isVideo = el.body.classList.contains('tv-clip') || el.body.dataset.type === 'grid';
+    var isVideo = el.body.classList.contains('tv-clip') || el.body.dataset.type === 'grid' || el.body.dataset.type === 'clues';
     fitText(el.prompt, el.promptText, (isVideo ? 5 : 9) * vmin, 2 * vmin);
     fitText(el.answer, el.answerText, (isVideo ? 7 : 10) * vmin, 2.5 * vmin);
   }

@@ -93,15 +93,44 @@ body.revealed .answer {
 
 /* Clips on the TV and grid questions: prompt is a caption above the picture */
 body.tv-clip .prompt,
-body[data-type="grid"] .prompt { flex: 0 0 16vh; }
+body[data-type="grid"] .prompt,
+body[data-type="clues"] .prompt { flex: 0 0 16vh; }
 body.tv-clip .prompt .fit,
-body[data-type="grid"] .prompt .fit { font-size: 4.5vmin; }
+body[data-type="grid"] .prompt .fit,
+body[data-type="clues"] .prompt .fit { font-size: 4.5vmin; }
 body.tv-clip .answer,
-body[data-type="grid"] .answer { height: 14vh; }
+body[data-type="grid"] .answer,
+body[data-type="clues"] .answer { height: 14vh; }
 body.tv-clip .answer .fit,
-body[data-type="grid"] .answer .fit { font-size: 6vmin; }
+body[data-type="grid"] .answer .fit,
+body[data-type="clues"] .answer .fit { font-size: 6vmin; }
 /* Grid questions: no answer band until the reveal, so the picture gets the room */
 body[data-type="grid"]:not(.revealed) .answer { height: 0; border: 0; }
+body[data-type="clues"]:not(.revealed) .answer { height: 0; border: 0; }
+
+/* Picture clues: a row (or rows) of pictures; hidden ones show their number */
+.clues { flex: 1 1 auto; min-height: 0; display: grid; gap: 2.2vmin; padding: 0 2vw; }
+.clue { margin: 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 1vh; }
+.clue-pic { position: relative; flex: 1 1 auto; min-height: 0; container-type: size; }
+.clue-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.clue-hidden, .clue-missing {
+  /* a 4:3 card as big as fits, like a typical picture */
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(100cqw, 133.33cqh); height: min(100cqh, 75cqw); display: flex; align-items: center; justify-content: center;
+  border-radius: 1.6vmin; background: #15181d; border: 0.3vmin dashed #333a44;
+  color: #4a5361; font-weight: 800; font-size: 9vmin;
+}
+.clue.on .clue-hidden { display: none; }
+.clue.on .clue-pic img { opacity: 1; }
+.clue:not(.on) .clue-missing { display: none; }
+.clue.fade .clue-pic img { animation: clue-in 500ms ease-out; }
+@keyframes clue-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.clue-cap {
+  flex: 0 0 auto; text-align: center; font-weight: 700; font-size: 3.2vmin; color: var(--accent);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; visibility: hidden; min-height: 1.3em;
+}
+.clues:not(.with-captions) .clue-cap { display: none; }
+.clues.with-captions .clue-cap { visibility: visible; }
 
 .grid-wrap { flex: 1 1 auto; min-height: 0; position: relative; }
 .grid-wrap[hidden] { display: none; }

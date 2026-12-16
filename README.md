@@ -147,8 +147,8 @@ from also switching to fullscreen.
 | `P` | Play / pause the video |
 | `F` | Play the reveal clip |
 | `A` | Video and audio questions: show / hide the answer text |
-| `G` | Grid questions: uncover a random covered tile |
-| `U` | Grid questions: undo the last uncovered tile |
+| `G` | Grid questions: uncover a random covered tile. Picture clues: show the next picture |
+| `U` | Grid questions: undo the last uncovered tile. Picture clues: hide the last picture |
 | `B` | Open / close the buzzers |
 | `C` / `X` | Judge the team that buzzed: correct / wrong |
 | `1`–`9` | Buzz for team 1–9 by hand (for testing, or when someone shouts the answer) |
@@ -286,6 +286,20 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
       "points": 9,
       "pointsPerTile": 1,
       "minPoints": 1
+    },
+    {
+      "id": "rebus-film",
+      "type": "clues",
+      "prompt": "Which film do these pictures spell?",
+      "answer": "Jurassic Park",
+      "clues": [
+        { "imageFile": "rebus/jew.jpg", "caption": "Jew" },
+        { "imageFile": "rebus/ra.jpg", "caption": "Ra" },
+        { "imageFile": "rebus/sick.jpg", "caption": "Sick" },
+        { "imageFile": "rebus/park.jpg", "caption": "Park" }
+      ],
+      "points": 8,
+      "pointsPerClue": 1
     }
   ]
 }
@@ -294,7 +308,7 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | Field | Required | Notes |
 |---|---|---|
 | `id` | yes | Unique text. Keep it stable, because saved game state refers to it. |
-| `type` | yes | `"text"`, `"image"`, `"video"`, `"audio"` or `"grid"`. |
+| `type` | yes | `"text"`, `"image"`, `"video"`, `"audio"`, `"grid"` or `"clues"`. |
 | `prompt`, `answer` | yes | Plain text. Line breaks (`\n`) are kept. |
 | `penalty` | no | Points taken off a team for a wrong answer. Default 0. |
 | `category`, `points`, `hostNotes` | no | The category and points show on the TV above the question. `hostNotes` appear only on `/control`. |
@@ -307,6 +321,8 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | `questionClip` | video, audio | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
 | `revealClip` | no | The part played by **Reveal answer (clip)**. **If you leave it out, the whole video or track plays from 0 to the end.** |
 | `revealOnTv` | no | Audio questions: where the reveal clip plays. Default `true`: **on the TV, with picture** (e.g. the music video). `false`: on the laptop, like the question clip. |
+| `clues` | clues | The pictures, in order: `{ "imageFile", "caption" }` (or just the file name). Up to 12. Captions are optional and show under the pictures on the reveal. |
+| `pointsPerClue`, `minPoints` | no | Picture clues: points lost for each picture shown after the first, never below `minPoints` (default 1). Default 0: fixed points. |
 | `grid` | no | Grid questions: starting size as `[columns, rows]`, `"4x3"` or `4` (= 4×4). Default 3×3, up to 10×10. |
 | `points`, `pointsPerTile`, `minPoints` | no | Grid questions: worth `points` (default: one per tile) with one tile open, `pointsPerTile` (default 1) less for each extra tile, never below `minPoints` (default 1). |
 
@@ -325,6 +341,19 @@ picture under see-through tiles, so you can choose what to give away:
 - **Points drop** as tiles open. The card and the **Correct** button show what a right answer is worth now.
 - While a team is answering, the tiles are **frozen** until you judge the buzz. **Reveal answer** uncovers the whole
   picture.
+
+### Picture clue questions
+
+A picture clue question (a rebus) shows several pictures that together give the answer, e.g. a Jew, the god Ra,
+a sick person and a park for *Jurassic Park*. On the TV the pictures sit in a row (two or three rows for more than
+four) under the prompt; pictures not shown yet are numbered placeholders, so the room knows how many are coming.
+
+- On `/control`, the **Picture clues** card shows them all. **Show next picture** (`G`), **Hide last** (`U`) and
+  **Show all**, or click a picture to show it and the ones before it. Showing a picture from standby brings the
+  question up. Pictures are frozen while a team answers.
+- **Reveal answer** shows every picture, with its caption underneath, and the answer.
+- Points are fixed unless you set `pointsPerClue` (editor: "Points lost per picture"): then the question is worth
+  less for each picture shown after the first.
 
 ### Audio questions
 

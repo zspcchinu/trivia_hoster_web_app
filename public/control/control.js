@@ -4,7 +4,7 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩', audio: '🎵' };
+  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩', audio: '🎵', clues: '🎴' };
   var STAGE_LABEL = { standby: 'Standby', question: 'Question', answer: 'Answer revealed', full: 'Full clip' };
   var CONFIRM_MS = 4000;
 
@@ -346,6 +346,7 @@
 
     renderImage(q, stage, canSend);
     renderGrid(q, stage, canSend);
+    renderClues(q, stage, canSend);
     renderVideo(q, stage, canSend);
     renderBuzzer(q, stage, canSend);
     renderTeams(canSend);
@@ -681,6 +682,7 @@
   var DEFAULT_POINTS = 5; // same as server/teams.js
   function currentPoints(q) {
     if (q && q.type === 'grid') return Grid.value(q, gridState(q).reveals.length);
+    if (q && q.type === 'clues') return Clues.value(q, state.cluesShown, DEFAULT_POINTS);
     return q && q.points != null ? q.points : DEFAULT_POINTS;
   }
 
@@ -704,6 +706,104 @@
       }
     });
   })();
+
+  // ------------------------------------------------------------ picture clues
+
+  var cluesBuiltFor = null;
+  var pvCluesBuiltFor = null;
+
+  function clueThumb(c, i) {
+    var el = document.createElement('div');
+    el.className = 'clue-thumb';
+    if (c.thumbUrl) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.src = c.thumbUrl;
+      el.appendChild(img);
+    } else {
+      el.classList.add('missing');
+      el.textContent = '⚠';
+    }
+    var num = document.createElement('span');
+    num.className = 'clue-num';
+    num.textContent = String(i + 1);
+    el.appendChild(num);
+    if (c.caption) el.title = c.caption;
+    return el;
+  }
+
+  function renderClues(q, stage, canSend) {
+    var card = $('clues-card');
+    card.hidden = !(q && q.type === 'clues');
+    if (card.hidden) return;
+    var list = q.clues || [];
+    var strip = $('clues-strip');
+    var key = q.id + '|' + list.map(function (c) { return c.thumbUrl + '#' + c.caption; }).join('|');
+    if (cluesBuiltFor !== key) {
+      cluesBuiltFor = key;
+      strip.innerHTML = '';
+      list.forEach(function (c, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'clue-btn';
+        b.appendChild(clueThumb(c, i));
+        var cap = document.createElement('span');
+        cap.className = 'clue-cap';
+        cap.textContent = c.caption || ' ';
+        b.appendChild(cap);
+        b.addEventListener('click', function () {
+          b.blur();
+          var shownNow = Clues.clampShown(current(), state.cluesShown);
+          send({ type: 'cluesShow', count: i < shownNow ? i : i + 1 });
+        });
+        strip.appendChild(b);
+      });
+    }
+    var n = list.length;
+    var shown = Clues.clampShown(q, state.cluesShown);
+    var b = state.buzzer;
+    var answering = !!b.winner;
+    var revealed = stage === 'answer';
+    var frozen = !canSend || answering || revealed;
+    Array.prototype.forEach.call(strip.children, function (btn, i) {
+      btn.classList.toggle('on', i < shown || revealed);
+      btn.disabled = frozen;
+    });
+    var st = $('clues-status');
+    if (!n) { st.textContent = 'No pictures yet: add them in the editor'; st.className = 'status-line status-error'; }
+    else if (revealed) { st.textContent = 'Answer revealed: all ' + n + ' pictures and captions are showing'; st.className = 'status-line status-ok'; }
+    else if (answering) { st.textContent = 'Pictures frozen while ' + (team(b.winner) ? team(b.winner).name : 'a team') + ' answers. Judge the buzz first.'; st.className = 'status-line status-warn'; }
+    else { st.textContent = shown + ' of ' + n + ' pictures showing'; st.className = 'status-line muted'; }
+    var pts = Clues.value(q, shown, DEFAULT_POINTS);
+    $('clues-value').textContent = 'Worth ' + pts + (pts === 1 ? ' point' : ' points') + ' now';
+    $('clues-value').title = q.pointsPerClue
+      ? '−' + q.pointsPerClue + ' per picture after the first, minimum ' + q.minPoints
+      : 'Fixed points (set "points lost per picture" in the editor to make it drop)';
+    $('clues-next').disabled = frozen || shown >= n;
+    $('clues-hide').disabled = frozen || !shown;
+    $('clues-all').disabled = frozen || shown >= n;
+  }
+
+  function renderPreviewClues(q, stage) {
+    var box = $('pv-clues');
+    var isClues = !!q && q.type === 'clues';
+    box.hidden = !isClues;
+    if (!isClues) { pvCluesBuiltFor = null; return; }
+    var list = q.clues || [];
+    var key = q.id + '|' + list.map(function (c) { return c.thumbUrl; }).join('|');
+    if (pvCluesBuiltFor !== key) {
+      pvCluesBuiltFor = key;
+      box.innerHTML = '';
+      list.forEach(function (c, i) { box.appendChild(clueThumb(c, i)); });
+    }
+    var shown = stage === 'answer' ? list.length : Clues.clampShown(q, state.cluesShown);
+    Array.prototype.forEach.call(box.children, function (el, i) { el.classList.toggle('on', i < shown); });
+  }
+
+  onClick('clues-next', function () { send({ type: 'cluesNext' }); });
+  onClick('clues-hide', function () { send({ type: 'cluesHide' }); });
+  onClick('clues-all', function () { send({ type: 'cluesAll' }); });
 
   function loadGridImage(q) {
     var want = q && q.type === 'grid' && q.media && q.media.url ? q.media.url : '';
@@ -923,6 +1023,7 @@
       var pvg = $('pv-grid');
       pvg.hidden = q.type !== 'grid';
       drawPreviewGrid();
+      renderPreviewClues(q, stage);
       var pvv = $('pv-video');
       pvv.hidden = !Clip.playable(q);
       if (Clip.playable(q)) {
@@ -1164,8 +1265,10 @@
       case 'f': case 'F': send({ type: 'playFull' }); break;
       case 'a': case 'A': send({ type: 'answerText' }); break;
       case 'd': case 'D': if (state && state.questionId) send({ type: 'markDone' }); break;
-      case 'g': case 'G': revealRandomTile(); break;
-      case 'u': case 'U': send({ type: 'gridUndo' }); break;
+      case 'g': case 'G':
+        if (q && q.type === 'clues') send({ type: 'cluesNext' }); else revealRandomTile();
+        break;
+      case 'u': case 'U': send({ type: q && q.type === 'clues' ? 'cluesHide' : 'gridUndo' }); break;
       default: handled = false;
     }
     if (handled) e.preventDefault();

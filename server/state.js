@@ -9,6 +9,7 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const { defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams } = require('./teams');
 const Grid = require('../public/shared/grid.js');
+const Clues = require('../public/shared/clues.js');
 const Clip = require('../public/shared/clip.js');
 
 const STAGES = ['standby', 'question', 'answer', 'full'];
@@ -34,6 +35,8 @@ function defaultState() {
     video: { mode: 'question', playing: false, cmdSeq: 0, position: null },
     // Grid questions: current size and the uncovered areas (see public/shared/grid.js).
     grid: null,
+    // Picture clue questions: how many pictures are on the TV (see public/shared/clues.js).
+    cluesShown: 0,
     // Last playback report from the display (for /control).
     playback: idlePlayback(),
     displays: 0,
@@ -72,6 +75,7 @@ function selectQuestion(state, id, q) {
     ...state,
     questionId: id,
     grid: q && q.type === 'grid' ? Grid.initial(q) : null,
+    cluesShown: 0,
     stage: 'standby',
     highlights: false,
     imageShown: false,
@@ -92,6 +96,7 @@ function clearSelection(state) {
     imageShown: false,
     answerText: false,
     grid: null,
+    cluesShown: 0,
     video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
     playback: idlePlayback(null),
     buzzer: { ...defaultBuzzer(), resultSeq: state.buzzer.resultSeq },
@@ -268,6 +273,11 @@ function applyCommand(state, cmd, questions) {
     case 'gridUndo':
     case 'gridCoverAll':
       return applyGridCommand(state, cmd, q);
+    case 'cluesNext':
+    case 'cluesHide':
+    case 'cluesAll':
+    case 'cluesShow':
+      return applyCluesCommand(state, cmd, q);
     default:
       return state;
   }
@@ -300,6 +310,24 @@ function applyGridCommand(state, cmd, q) {
     default:
       return state;
   }
+}
+
+function applyCluesCommand(state, cmd, q) {
+  if (!q || q.type !== 'clues') return state;
+  const n = Clues.count(q);
+  const cur = Clues.clampShown(q, state.cluesShown);
+  let want;
+  if (cmd.type === 'cluesNext') want = cur + 1;
+  else if (cmd.type === 'cluesHide') want = cur - 1;
+  else if (cmd.type === 'cluesAll') want = n;
+  else want = cmd.count;
+  want = Clues.clampShown(q, want);
+  if (want === cur) return state;
+  // Pictures stay as they are while a team is answering, and the answer shows them all anyway.
+  if (state.buzzer.winner || state.stage === 'answer') return state;
+  // Showing a picture while the TV is on standby brings the question up.
+  const base = want > cur && state.stage === 'standby' ? setStage(state, 'question', q) : state;
+  return { ...base, cluesShown: want };
 }
 
 function sanitizeGrid(raw, q) {
@@ -375,6 +403,7 @@ function sanitizeState(raw, questions) {
   };
   s.playback = idlePlayback(s.questionId);
   s.grid = sanitizeGrid(raw.grid, q);
+  s.cluesShown = q && q.type === 'clues' ? Clues.clampShown(q, raw.cluesShown) : 0;
   Object.assign(s, sanitizeTeams(raw));
   return s;
 }
@@ -443,6 +472,8 @@ class StateStore extends EventEmitter {
     if (!stagesFor(q).includes(next.stage)) next = { ...next, stage: 'standby' };
     const wantGrid = !!(q && q.type === 'grid');
     if (wantGrid !== !!next.grid) next = { ...next, grid: sanitizeGrid(next.grid, q) };
+    const shown = q && q.type === 'clues' ? Clues.clampShown(q, next.cluesShown) : 0;
+    if (shown !== next.cluesShown) next = { ...next, cluesShown: shown };
     return next === s ? false : this._set(next);
   }
 

@@ -5,12 +5,13 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩', audio: '🎵' };
-  var TYPE_NAME = { text: 'Text', image: 'Image', video: 'Video', grid: 'Grid reveal', audio: 'Audio' };
+  var TYPE_ICON = { text: '📝', image: '🖼️', video: '🎬', grid: '🧩', audio: '🎵', clues: '🎴' };
+  var TYPE_NAME = { text: 'Text', image: 'Image', video: 'Video', grid: 'Grid reveal', audio: 'Audio', clues: 'Picture clues' };
   // Fields that only make sense for some types; dropped when the type changes.
   var TYPE_FIELDS = {
     imageFile: ['image', 'grid'],
-    grid: ['grid'], pointsPerTile: ['grid'], minPoints: ['grid'],
+    grid: ['grid'], pointsPerTile: ['grid'], minPoints: ['grid', 'clues'],
+    clues: ['clues'], pointsPerClue: ['clues'],
     videoFile: ['video'], audioFile: ['audio'], youtube: ['video', 'audio'],
     questionClip: ['video', 'audio'], revealClip: ['video', 'audio'], revealOnTv: ['audio'],
   };
@@ -487,8 +488,133 @@
     if (isPic) renderImage(x);
     if (x.type === 'grid') renderGrid(x); else gridImg.removeAttribute('src');
     if (clipType) renderVideo(x); else stopVideo();
+    $('sec-clues').hidden = x.type !== 'clues';
+    if (x.type === 'clues') renderClueList(x, true);
     renderWarnings();
   }
+
+  // ------------------------------------------------------------------ picture clues
+
+  /** The question's clues as [{ imageFile, caption }] (accepts plain file names too). */
+  function cluesOf(x) {
+    if (!Array.isArray(x.clues)) return [];
+    return x.clues.map(function (c) {
+      return typeof c === 'string' ? { imageFile: c } : c && typeof c === 'object' ? c : {};
+    });
+  }
+
+  function saveClues(x, list) {
+    var clean = list.map(function (c) {
+      var o = {};
+      Object.keys(c).forEach(function (k) { if (c[k] !== '' && c[k] !== undefined && c[k] !== null) o[k] = c[k]; });
+      if (o.imageFile === undefined) o.imageFile = '';
+      return o;
+    });
+    if (clean.length) x.clues = clean; else delete x.clues;
+    markDirty();
+    updateListItem();
+  }
+
+  function thumbUrl(rel) {
+    return '/thumbs/' + String(rel).split('/').map(encodeURIComponent).join('/');
+  }
+
+  /** Rebuilds the list (unless typing in it, so the cursor isn't lost). */
+  function renderClueList(x, force) {
+    var box = $('clue-list');
+    if (!force && box.contains(document.activeElement)) return;
+    var list = cluesOf(x);
+    var ro = readOnly();
+    box.innerHTML = '';
+    list.forEach(function (c, i) {
+      var li = document.createElement('li');
+      li.className = 'clue-row';
+      var th = document.createElement('div');
+      th.className = 'clue-thumb';
+      if (c.imageFile) {
+        var img = document.createElement('img');
+        img.alt = '';
+        img.src = thumbUrl(c.imageFile);
+        img.onerror = function () { th.classList.add('missing'); th.textContent = '⚠'; };
+        th.appendChild(img);
+      } else {
+        th.classList.add('missing');
+        th.textContent = '?';
+      }
+      var num = document.createElement('span');
+      num.className = 'clue-num';
+      num.textContent = String(i + 1);
+      th.appendChild(num);
+
+      var fields = document.createElement('div');
+      fields.className = 'clue-fields';
+      var file = document.createElement('input');
+      file.type = 'text';
+      file.placeholder = 'round3/ra.jpg';
+      file.value = c.imageFile || '';
+      file.title = 'Picture file inside the media folder';
+      var cap = document.createElement('input');
+      cap.type = 'text';
+      cap.placeholder = 'Caption shown on the reveal (optional), e.g. Ra';
+      cap.value = c.caption || '';
+      fields.appendChild(file);
+      fields.appendChild(cap);
+
+      var acts = document.createElement('div');
+      acts.className = 'clue-acts';
+      function act(label, title, fn, disabled) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-small';
+        b.textContent = label;
+        b.title = title;
+        b.disabled = ro || !!disabled;
+        b.addEventListener('click', fn);
+        acts.appendChild(b);
+      }
+      act('Choose…', 'Choose or upload the picture', function () { openMedia('image', 'clue:' + i); });
+      act('↑', 'Move up', function () { moveClue(i, i - 1); }, i === 0);
+      act('↓', 'Move down', function () { moveClue(i, i + 1); }, i === list.length - 1);
+      act('✕', 'Remove this picture', function () {
+        var l = cluesOf(q());
+        l.splice(i, 1);
+        saveClues(q(), l);
+        renderClueList(q(), true);
+        renderWarnings();
+      });
+
+      file.disabled = cap.disabled = ro;
+      file.addEventListener('input', function () {
+        var l = cluesOf(q());
+        l[i] = Object.assign({}, l[i], { imageFile: file.value.trim() });
+        saveClues(q(), l);
+      });
+      file.addEventListener('change', function () { renderClueList(q(), true); });
+      cap.addEventListener('input', function () {
+        var l = cluesOf(q());
+        l[i] = Object.assign({}, l[i], { caption: cap.value.trim() });
+        saveClues(q(), l);
+      });
+
+      li.appendChild(th);
+      li.appendChild(fields);
+      li.appendChild(acts);
+      box.appendChild(li);
+    });
+    $('add-clue').disabled = ro || list.length >= 12;
+    $('add-clue').textContent = list.length >= 12 ? 'Up to 12 pictures' : '+ Add a picture…';
+  }
+
+  function moveClue(from, to) {
+    var x = q();
+    var l = cluesOf(x);
+    if (to < 0 || to >= l.length) return;
+    l.splice(to, 0, l.splice(from, 1)[0]);
+    saveClues(x, l);
+    renderClueList(x, true);
+  }
+
+  $('add-clue').addEventListener('click', function () { openMedia('image', 'clue:new'); });
 
   function renderHighlights() {
     var x = q();
@@ -1155,7 +1281,12 @@
     media.field = field;
     $('md-title').textContent = kind === 'video' ? 'Choose a video' : kind === 'audio' ? 'Choose an audio or video file' : 'Choose a picture';
     $('md-file').accept = kind === 'video' ? 'video/*,.mkv,.mov' : kind === 'audio' ? 'audio/*,video/*,.mkv,.mov,.opus,.flac' : 'image/*';
-    var currentFile = q() && q()[field] ? String(q()[field]) : '';
+    var currentFile = mediaFieldValue(field);
+    if (!currentFile && /^clue:/.test(field)) {
+      // A new picture: start in the folder of the question's other pictures.
+      var others = q() ? cluesOf(q()).filter(function (c) { return c.imageFile; }) : [];
+      if (others.length) currentFile = String(others[others.length - 1].imageFile);
+    }
     var folder = currentFile.indexOf('/') !== -1 ? currentFile.slice(0, currentFile.lastIndexOf('/')) : '';
     var last = '';
     try { last = localStorage.getItem(LAST_FOLDER_KEY) || ''; } catch (e) { /* ignore */ }
@@ -1179,7 +1310,7 @@
   function renderMedia() {
     var list = $('md-list');
     var term = $('md-search').value.trim().toLowerCase();
-    var currentFile = q() && q()[media.field] ? String(q()[media.field]) : '';
+    var currentFile = mediaFieldValue(media.field);
     var files = media.files.filter(function (f) {
       var ok = media.kind === 'audio' ? f.kind === 'audio' || f.kind === 'video' : f.kind === media.kind;
       return ok && (!term || f.path.toLowerCase().indexOf(term) !== -1);
@@ -1225,10 +1356,30 @@
     });
   }
 
+  /** Current file of a media field: a question field, or "clue:<n>" / "clue:new". */
+  function mediaFieldValue(field) {
+    var x = q();
+    if (!x) return '';
+    var m = /^clue:(\d+)$/.exec(field);
+    if (m) { var c = cluesOf(x)[Number(m[1])]; return c && c.imageFile ? String(c.imageFile) : ''; }
+    if (/^clue:/.test(field)) return '';
+    return x[field] ? String(x[field]) : '';
+  }
+
   function chooseMedia(path) {
     var x = q();
     $('media-dialog').close();
     if (!x || readOnly()) return;
+    if (/^clue:/.test(media.field)) {
+      var l = cluesOf(x);
+      var m = /^clue:(\d+)$/.exec(media.field);
+      if (m && l[Number(m[1])]) l[Number(m[1])] = Object.assign({}, l[Number(m[1])], { imageFile: path });
+      else l.push({ imageFile: path });
+      saveClues(x, l);
+      renderClueList(x, true);
+      renderWarnings();
+      return;
+    }
     setField(media.field, path);
     var clipFile = media.field === 'videoFile' || media.field === 'audioFile';
     var input = clipFile ? $('f-video') : $('f-image');

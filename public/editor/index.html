@@ -44,6 +44,7 @@
         <button class="btn btn-small add-q" type="button" data-type="grid">🧩 Grid</button>
         <button class="btn btn-small add-q" type="button" data-type="video">🎬 Video</button>
         <button class="btn btn-small add-q" type="button" data-type="audio">🎵 Audio</button>
+        <button class="btn btn-small add-q" type="button" data-type="clues">🎴 Clues</button>
       </div>
     </aside>
 
@@ -59,6 +60,7 @@
               <button type="button" class="type-btn" data-type="grid">🧩 Grid reveal</button>
               <button type="button" class="type-btn" data-type="video">🎬 Video</button>
               <button type="button" class="type-btn" data-type="audio">🎵 Audio</button>
+              <button type="button" class="type-btn" data-type="clues">🎴 Picture clues</button>
             </div>
             <div class="q-actions">
               <button id="q-up" class="btn btn-small" type="button" title="Move up">↑</button>
@@ -159,6 +161,25 @@
               <canvas id="grid-canvas" class="grid-canvas"></canvas>
               <div class="muted small">Try it: click tiles to uncover them like during the game.
                 <a id="grid-reset" class="btn btn-small try-btn" href="#" role="button">Cover all</a></div>
+            </div>
+          </section>
+
+          <!-- Picture clues -->
+          <section id="sec-clues" class="section" hidden>
+            <h3>Picture clues</h3>
+            <div class="muted small">Pictures that together give the answer, in order. The host shows them one by
+              one (or all at once). The captions appear under the pictures when the answer is revealed.</div>
+            <ol id="clue-list" class="clue-list"></ol>
+            <button id="add-clue" class="btn" type="button">+ Add a picture…</button>
+            <div class="grid-settings clue-settings">
+              <label class="field">
+                <span>Points lost per picture <em>after the first; 0 = fixed points</em></span>
+                <input id="f-ppc" type="number" step="any" min="0" data-field="pointsPerClue" data-number placeholder="0">
+              </label>
+              <label class="field">
+                <span>Minimum points</span>
+                <input id="f-minp-clues" type="number" step="any" min="0" data-field="minPoints" data-number placeholder="1">
+              </label>
             </div>
           </section>
 

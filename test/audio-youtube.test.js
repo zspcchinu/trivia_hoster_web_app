@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const Clip = require('../public/shared/clip.js');
 const { parseYouTube, normalizeQuestion } = require('../server/questions');
-const { applyCommand, applyPlayback, defaultState, stagesFor } = require('../server/state');
+const { applyCommand, applyPlayback, defaultState, stagesFor, sanitizeState } = require('../server/state');
 const { makeFixture, startServer, connectClient, emitCmd, nextState } = require('./helpers');
 
 const ID = 'dQw4w9WgXcQ';
@@ -192,4 +192,43 @@ test('a separate reveal video (YouTube or file) is used for the reveal only', ()
   assert.ok(both.warnings.some((w) => w.includes('Both')));
   // Empty values mean "no reveal video".
   assert.strictEqual(normalizeQuestion({ ...base, revealYoutube: '', revealVideoFile: '' }, 0, fx.mediaDir).reveal, null);
+});
+
+test('question segments: extra clips played one by one', () => {
+  const fx = makeFixture();
+  const q = normalizeQuestion({ id: 's', type: 'audio', prompt: 'p', answer: 'a', youtube: ID,
+    questionClip: { start: 10, end: 12 },
+    extraClips: [{ start: 12, end: '0:15' }, { start: 10, end: 20 }, { start: 5, end: 3 }, 'junk'] }, 0, fx.mediaDir);
+  assert.deepStrictEqual(q.extraClips, [{ start: 12, end: 15 }, { start: 10, end: 20 }]);
+  assert.ok(q.warnings.some((w) => w.startsWith('Segment 4')));
+  assert.ok(q.warnings.some((w) => w.startsWith('Segment 5')));
+  assert.strictEqual(Clip.segments(q), 3);
+  assert.deepStrictEqual(Clip.rangeFor(q, 'question', 100, 0), { start: 10, end: 12 });
+  assert.deepStrictEqual(Clip.rangeFor(q, 'question', 100, 2), { start: 10, end: 20 });
+  assert.deepStrictEqual(Clip.rangeFor(q, 'question', 100, 9), { start: 10, end: 12 }, 'unknown segment: the question clip');
+
+  const qs = { get: (id) => (id === 's' ? q : null), list: () => [q] };
+  const run = (st, ...cmds) => cmds.reduce((x, c) => applyCommand(x, c, qs), st);
+  let s = run(defaultState(), { type: 'select', id: 's' });
+  // Showing the question plays segment 1; Next segment moves on.
+  s = run(s, { type: 'stage', stage: 'question' });
+  assert.strictEqual(s.video.segment, 0);
+  s = run(s, { type: 'nextSegment' });
+  assert.deepStrictEqual([s.stage, s.video.mode, s.video.segment, s.video.playing, s.video.position], ['question', 'question', 1, true, null]);
+  s = run(s, { type: 'nextSegment' });
+  assert.strictEqual(s.video.segment, 2);
+  assert.strictEqual(run(s, { type: 'nextSegment' }), s, 'no more segments');
+  // Replay keeps the segment; any segment can be played; the reveal and back keep it.
+  s = run(s, { type: 'replayClip' });
+  assert.strictEqual(s.video.segment, 2);
+  s = run(s, { type: 'playSegment', index: 0 });
+  assert.strictEqual(s.video.segment, 0);
+  assert.strictEqual(run(s, { type: 'playSegment', index: 3 }), s);
+  s = run(s, { type: 'playFull' }, { type: 'playSegment', index: 1 });
+  assert.deepStrictEqual([s.stage, s.video.mode, s.video.segment], ['question', 'question', 1]);
+  // A new question starts at the first segment; a saved segment is kept within range.
+  assert.strictEqual(run(s, { type: 'select', id: 's' }).video.segment, 1, 'same question: nothing changes');
+  const saved = sanitizeState({ questionId: 's', video: { segment: 2 } }, qs);
+  assert.strictEqual(saved.video.segment, 2);
+  assert.strictEqual(sanitizeState({ questionId: 's', video: { segment: 7 } }, qs).video.segment, 0);
 });

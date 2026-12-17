@@ -14,9 +14,23 @@
 
   function finite(n) { return typeof n === 'number' && isFinite(n); }
 
-  /** Range for a question: questionClip in "question" mode, revealClip (or whole video) in "full" mode. */
-  function rangeFor(question, mode, duration) {
-    var clip = question ? (mode === 'full' ? question.revealClip : question.questionClip) : null;
+  /** Question segments: 1 (the questionClip) plus any extraClips. */
+  function segments(question) {
+    return 1 + (question && Array.isArray(question.extraClips) ? question.extraClips.length : 0);
+  }
+
+  /** The clip of a question segment: 0 = questionClip, 1.. = extraClips. */
+  function segmentClip(question, segment) {
+    if (!question) return null;
+    var i = Math.floor(Number(segment)) || 0;
+    if (i > 0 && Array.isArray(question.extraClips) && question.extraClips[i - 1]) return question.extraClips[i - 1];
+    return question.questionClip;
+  }
+
+  /** Range for a question: its segment (questionClip by default) in "question" mode, revealClip (or
+   *  the whole video) in "full" mode. */
+  function rangeFor(question, mode, duration, segment) {
+    var clip = question ? (mode === 'full' ? question.revealClip : segmentClip(question, segment)) : null;
     var start = clip && finite(clip.start) ? Math.max(0, clip.start) : 0;
     var end = clip && finite(clip.end) ? clip.end : Infinity;
     if (finite(duration) && duration > 0) {
@@ -79,6 +93,6 @@
 
   return {
     rangeFor: rangeFor, shouldStop: shouldStop, isAtEnd: isAtEnd, resumeTime: resumeTime, STOP_EPS: STOP_EPS,
-    playable: playable, playsOn: playsOn, sourceOf: sourceOf,
+    playable: playable, playsOn: playsOn, sourceOf: sourceOf, segments: segments, segmentClip: segmentClip,
   };
 });

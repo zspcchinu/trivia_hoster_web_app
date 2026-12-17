@@ -143,7 +143,8 @@ from also switching to fullscreen.
 | `D` | Mark the selected question done (TV to standby, ready for the next question) |
 | `H` | Highlights on/off |
 | `I` | Show/hide the full image |
-| `R` | Replay the question clip |
+| `R` | Replay the question clip (or the current segment) |
+| `N` | Video and audio questions: play the next question segment |
 | `P` | Play / pause the video |
 | `F` | Play the reveal clip |
 | `A` | Video and audio questions: show / hide the answer text |
@@ -319,6 +320,7 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | `audioFile` | audio | Path **relative to `media/`**. An audio file (MP3, M4A, OGG, WAV, FLAC…) or a video file, of which only the sound is used. Not needed when `youtube` is set. |
 | `youtube` | no | Video and audio questions: play from YouTube instead of a file. A link (`youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…`) or the 11-character video id. See [YouTube](#youtube). |
 | `questionClip` | video, audio | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
+| `extraClips` | no | Video and audio questions: more question segments after `questionClip`, e.g. `[{ "start": 12, "end": 15 }, { "start": 10, "end": 20 }]`. Played one by one with **Next segment** (`N`) on `/control`, for when nobody gets it from the first one. Up to 7. |
 | `revealClip` | no | The part played by **Reveal answer (clip)**. **If you leave it out, the whole video or track plays from 0 to the end.** |
 | `revealYoutube`, `revealVideoFile` | no | Video and audio questions: a separate video for the reveal, e.g. the song with lyrics. A YouTube link, or a video file in `media/`. `revealClip` times then apply to this video (no `revealClip`: the whole video). If it can't be used, the reveal plays the question's own clip. |
 | `revealOnTv` | no | Audio questions: where the reveal clip plays. Default `true`: **on the TV, with picture** (e.g. the music video). `false`: on the laptop, like the question clip. |
@@ -366,6 +368,9 @@ input as a second screen (Windows sends the sound over HDMI too: pick the TV as 
   computer running the server and off on other devices (a phone or tablet with `/control` open), so the sound plays
   only once. The setting is remembered per device.
 - Browsers block sound until you click the page once. Until then, `/control` plays muted and says so.
+- **Segments:** give a question more segments (editor: **+ Add a segment**) to play more of the song one step at
+  a time. Each segment has its own start and end: continue where the last one stopped, or replay from the start
+  for longer. On `/control`, **Next segment** (`N`) plays the next one, or click any segment to play it.
 - An audio question can have its own **reveal video** (editor: *Reveal video* under the reveal clip; YouTube or a
   file), e.g. the music video with lyrics, while the question itself plays only the music.
 - **Reveal answer (clip)** plays the reveal clip **on the TV, with picture and sound**, e.g. the music video once the

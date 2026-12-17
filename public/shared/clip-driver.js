@@ -118,7 +118,7 @@
       var p = player;
       p.ready().then(function () {
         if (seq !== activeSeq || p !== player) return; // a newer command arrived while loading
-        range = Clip.rangeFor(question, mode, p.duration());
+        range = Clip.rangeFor(question, mode, p.duration(), v.segment);
         if (v.playing) {
           if (v.position == null) {
             p.seek(range.start);

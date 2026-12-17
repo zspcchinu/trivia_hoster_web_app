@@ -951,6 +951,10 @@
     var v = state.video;
     var pb = state.playback || {};
     $('replay').disabled = !canSend || !ok;
+    var nSeg = Clip.segments(q);
+    var seg = v.segment || 0;
+    $('replay').querySelector('.label').textContent = nSeg > 1 ? 'Replay segment ' + (seg + 1) : 'Replay question clip';
+    renderSegments(q, nSeg, seg, canSend && ok);
     $('playpause').disabled = !canSend || !ok || stage === 'standby';
     $('playpause').querySelector('.label').textContent = v.playing ? 'Pause' : 'Play';
     $('playfull').disabled = !canSend || !ok || stage === 'standby';
@@ -965,7 +969,7 @@
     } else if (nowWhere === 'control' && !soundHere) {
       text = 'Sound is off on this page (see the checkbox above); another device must play it'; cls += ' status-warn';
     } else {
-      var modeName = (pb.mode || v.mode) === 'full' ? 'Full clip' : 'Question clip';
+      var modeName = (pb.mode || v.mode) === 'full' ? 'Reveal clip' : nSeg > 1 ? 'Segment ' + (seg + 1) + ' of ' + nSeg : 'Question clip';
       text = modeName + ': ' + (pb.status || 'idle') + '  ' + fmt(pb.time) + ' / ' + fmt(pb.duration);
       if (pb.status === 'error') cls += ' status-error';
       else if (pb.status === 'playing') cls += ' status-ok';
@@ -977,7 +981,7 @@
 
     // Progress bar with the active clip range shaded
     var dur = pb.duration;
-    var range = (pb.mode || v.mode) === 'full' ? q.revealClip : q.questionClip;
+    var range = (pb.mode || v.mode) === 'full' ? q.revealClip : Clip.segmentClip(q, seg);
     var bar = $('progress-bar');
     var clipEl = $('progress-clip');
     if (dur && isFinite(dur)) {
@@ -993,8 +997,41 @@
     }
     var whole = isAudio ? 'whole track' : 'whole video';
     $('video-clips').textContent = 'Question clip ' + (clipText(q.questionClip) || whole) +
+      (nSeg > 1 ? '   ·   ' + (nSeg - 1) + ' more segment' + (nSeg > 2 ? 's' : '') : '') +
       '   ·   Reveal ' + (clipText(q.revealClip) || whole);
   }
+
+  /** Question segments (questionClip + extraClips): one button each, the playing one lit. */
+  var segBuiltFor = null;
+  function renderSegments(q, n, seg, enabled) {
+    $('seg-row').hidden = n < 2;
+    if (n < 2) { segBuiltFor = null; return; }
+    var box = $('seg-buttons');
+    var key = q.id + '|' + JSON.stringify([q.questionClip, q.extraClips]);
+    if (segBuiltFor !== key) {
+      segBuiltFor = key;
+      box.innerHTML = '';
+      for (var i = 0; i < n; i++) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-small seg-btn';
+        b.dataset.index = i;
+        var c = Clip.segmentClip(q, i);
+        b.innerHTML = '<b>' + (i + 1) + '</b> <span class="muted">' + Highlight.escapeHtml(clipText(c) || 'whole') + '</span>';
+        b.title = 'Play segment ' + (i + 1);
+        b.addEventListener('click', function () { this.blur(); send({ type: 'playSegment', index: Number(this.dataset.index) }); });
+        box.appendChild(b);
+      }
+    }
+    var inQuestion = state.video.mode === 'question';
+    Array.prototype.forEach.call(box.children, function (b, i) {
+      b.classList.toggle('on', inQuestion && i === seg);
+      b.classList.toggle('played', i < seg);
+      b.disabled = !enabled;
+    });
+    $('seg-next').disabled = !enabled || seg >= n - 1;
+  }
+  onClick('seg-next', function () { send({ type: 'nextSegment' }); });
 
   function renderPrivate(q) {
     $('answer').textContent = q ? q.answer || '(no answer)' : '—';
@@ -1031,7 +1068,8 @@
         var pb = state.playback || {};
         var onTv = Clip.playsOn(q, state.video.mode) === 'display';
         pvv.textContent = (onTv ? '🎬 ' : '🎵 listening screen · sound on laptop · ') +
-          ((pb.mode || state.video.mode) === 'full' ? 'reveal clip' : 'question clip') +
+          ((pb.mode || state.video.mode) === 'full' ? 'reveal clip'
+            : Clip.segments(q) > 1 ? 'segment ' + ((state.video.segment || 0) + 1) : 'question clip') +
           ' · ' + (pb.status || 'idle') + ' ' + fmt(pb.time);
       }
     }
@@ -1262,6 +1300,7 @@
       case 'h': case 'H': send({ type: 'toggleHighlights' }); break;
       case 'i': case 'I': send({ type: 'toggleImage' }); break;
       case 'r': case 'R': send({ type: 'replayClip' }); break;
+      case 'n': case 'N': send({ type: 'nextSegment' }); break;
       case 'p': case 'P': send({ type: 'playPause' }); break;
       case 'f': case 'F': send({ type: 'playFull' }); break;
       case 'a': case 'A': send({ type: 'answerText' }); break;

@@ -176,9 +176,14 @@
           </div>
         </div>
         <div class="video-buttons">
-          <button id="replay" class="btn" type="button"><span class="key">R</span>Replay question clip</button>
+          <button id="replay" class="btn" type="button"><span class="key">R</span><span class="label">Replay question clip</span></button>
           <button id="playpause" class="btn" type="button"><span class="key">P</span><span class="label">Play</span></button>
           <button id="playfull" class="btn btn-accent" type="button"><span class="key">F</span>Play full clip</button>
+        </div>
+        <div id="seg-row" class="seg-row" hidden>
+          <span class="muted small">Segments</span>
+          <div id="seg-buttons" class="seg-buttons"></div>
+          <button id="seg-next" class="btn" type="button"><span class="key">N</span>Next segment</button>
         </div>
         <div class="progress"><div id="progress-bar" class="progress-bar"></div><div id="progress-clip" class="progress-clip"></div></div>
         <div id="video-status" class="status-line"></div>
@@ -255,6 +260,7 @@
     <span><kbd>I</kbd> image</span>
     <span><kbd>G</kbd>/<kbd>U</kbd> tile or picture / undo</span>
     <span><kbd>R</kbd> replay clip</span>
+    <span><kbd>N</kbd> next segment</span>
     <span><kbd>P</kbd> play/pause</span>
     <span><kbd>F</kbd> reveal clip</span>
     <span><kbd>A</kbd> answer text</span>

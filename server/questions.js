@@ -13,6 +13,7 @@ const { EventEmitter } = require('events');
 const Grid = require('../public/shared/grid.js');
 const Clues = require('../public/shared/clues.js');
 
+const MAX_SEGMENTS = 8; // question segments of a video/audio question, the questionClip included
 const TYPES = ['text', 'image', 'video', 'grid', 'audio', 'clues'];
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|tiff?)$/i;
 const VIDEO_EXT = /\.(mp4|m4v|webm|ogv|mov|mkv)$/i;
@@ -247,6 +248,9 @@ function normalizeQuestion(raw, index, mediaDir) {
     // { kind: 'youtube', id } or { kind: 'file', file, url, ok, status }. null: the reveal uses
     // the question's own clip source.
     reveal: null,
+    // Video and audio questions: more question segments after questionClip, played one by one
+    // on /control (e.g. a few more seconds of the song). [{ start, end }]
+    extraClips: [],
     media: null, // { url, thumbUrl?, ok, status }
     warnings,
   };
@@ -392,6 +396,17 @@ function normalizeQuestion(raw, index, mediaDir) {
     if (qc.error) warnings.push(qc.error);
     else if (!qc.clip) warnings.push(`questionClip is missing; the question stage will play the whole ${what}`);
     q.questionClip = qc.clip || null;
+    if (r.extraClips !== undefined && r.extraClips !== null) {
+      if (!Array.isArray(r.extraClips)) warnings.push('extraClips must be a list of { "start", "end" }');
+      else {
+        if (r.extraClips.length > MAX_SEGMENTS - 1) warnings.push(`Only the first ${MAX_SEGMENTS - 1} extra segments are used`);
+        r.extraClips.slice(0, MAX_SEGMENTS - 1).forEach((raw, i) => {
+          const c = normalizeClip(raw, `Segment ${i + 2}`);
+          if (c.error) warnings.push(c.error + '; skipped');
+          else if (c.clip) q.extraClips.push(c.clip);
+        });
+      }
+    }
     const rc = normalizeClip(r.revealClip, 'revealClip');
     if (rc.error) warnings.push(rc.error + `; the reveal will play the whole ${q.reveal ? 'reveal video' : what}`);
     q.revealClip = rc.clip || null;

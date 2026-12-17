@@ -14,7 +14,7 @@
     clues: ['clues'], pointsPerClue: ['clues'],
     videoFile: ['video'], audioFile: ['audio'], youtube: ['video', 'audio'],
     questionClip: ['video', 'audio'], revealClip: ['video', 'audio'], revealOnTv: ['audio'],
-    revealYoutube: ['video', 'audio'], revealVideoFile: ['video', 'audio'],
+    revealYoutube: ['video', 'audio'], revealVideoFile: ['video', 'audio'], extraClips: ['video', 'audio'],
   };
   var LAST_SET_KEY = 'trivia.editor.set';
   var LAST_FOLDER_KEY = 'trivia.editor.folder';
@@ -1197,6 +1197,7 @@
       if (document.activeElement !== s) s.value = c && c.start !== undefined ? String(c.start) : '';
       if (document.activeElement !== e) e.value = c && c.end !== undefined ? String(c.end) : '';
     });
+    renderExtraClips(x);
     var whole = !x.revealClip;
     $('whole-video').checked = whole;
     clipEl('revealClip').classList.toggle('disabled', whole);
@@ -1243,6 +1244,119 @@
     if ($('f-reveal-tv').checked) delete x.revealOnTv; else x.revealOnTv = false;
     markDirty();
     renderVideo(x);
+  });
+
+  // ------------------------------------------ extra question segments (extraClips)
+
+  var MAX_EXTRA = 7;
+
+  function extraClipsOf(x) {
+    return Array.isArray(x.extraClips) ? x.extraClips.map(function (c) { return c && typeof c === 'object' ? c : {}; }) : [];
+  }
+
+  function saveExtraClips(x, list) {
+    if (list.length) x.extraClips = list; else delete x.extraClips;
+    markDirty();
+  }
+
+  /** Plain seconds are saved as numbers; "m:ss" text is kept as typed. */
+  function timeValue(v) {
+    v = String(v).trim();
+    return v === '' ? '' : /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+  }
+
+  function renderExtraClips(x, force) {
+    var box = $('extra-clips');
+    if (!force && box.contains(document.activeElement)) return;
+    var list = extraClipsOf(x);
+    var ro = readOnly();
+    box.innerHTML = '';
+    list.forEach(function (c, i) {
+      var row = document.createElement('div');
+      row.className = 'clip extra-clip';
+      row.innerHTML =
+        '<div class="clip-title">Segment ' + (i + 2) + ' <em>played with "Next segment" on /control</em></div>' +
+        '<div class="clip-row">' +
+        '<label class="field"><span>Start</span><input type="text" class="clip-start" placeholder="0"></label>' +
+        '<button class="btn btn-small set-time" type="button" data-which="start">Set start here</button>' +
+        '<label class="field"><span>End</span><input type="text" class="clip-end" placeholder="e.g. 0:25"></label>' +
+        '<button class="btn btn-small set-time" type="button" data-which="end">Set end here</button>' +
+        '<button class="btn btn-small play-clip" type="button">▶ Play segment</button>' +
+        '<button class="btn btn-small remove-seg" type="button" title="Remove this segment">✕</button>' +
+        '</div>';
+      ['start', 'end'].forEach(function (which) {
+        var input = row.querySelector('.clip-' + which);
+        input.value = c[which] !== undefined ? String(c[which]) : '';
+        input.disabled = ro;
+        input.classList.toggle('field-error', input.value !== '' && isNaN(parseTime(c[which])));
+        input.addEventListener('input', function () {
+          var l = extraClipsOf(q());
+          var v = timeValue(input.value);
+          l[i] = Object.assign({}, l[i]);
+          if (v === '') delete l[i][which]; else l[i][which] = v;
+          saveExtraClips(q(), l);
+          input.classList.toggle('field-error', v !== '' && isNaN(parseTime(v)));
+          renderWarnings();
+        });
+      });
+      row.querySelectorAll('.set-time').forEach(function (b) {
+        b.disabled = ro;
+        b.addEventListener('click', function () {
+          if (!previewFor('questionClip')) {
+            toast('The player now shows the question clip: find the moment, then click again.');
+            return;
+          }
+          if (!ep) return;
+          var t = round2(ep.time());
+          var l = extraClipsOf(q());
+          l[i] = Object.assign({}, l[i]);
+          l[i][b.dataset.which] = t;
+          saveExtraClips(q(), l);
+          renderExtraClips(q(), true);
+          renderWarnings();
+        });
+      });
+      row.querySelector('.play-clip').addEventListener('click', function () {
+        previewFor('questionClip');
+        var seg = parsedClip(extraClipsOf(q())[i]);
+        if (!ep || !seg) return;
+        var p = ep;
+        p.ready().then(function () {
+          var range = Clip.rangeFor({ questionClip: seg }, 'question', p.duration());
+          p.seek(range.start);
+          clipStop = isFinite(range.end) ? { end: range.end } : null;
+          var r = p.play();
+          if (r && r.catch) r.catch(function () { toast('The browser blocked playback. Click the player once, then try again.', true); });
+        }).catch(function (err) { toast(err.message, true); });
+      });
+      var rm = row.querySelector('.remove-seg');
+      rm.disabled = ro;
+      rm.addEventListener('click', function () {
+        var l = extraClipsOf(q());
+        l.splice(i, 1);
+        saveExtraClips(q(), l);
+        renderExtraClips(q(), true);
+        renderWarnings();
+      });
+      box.appendChild(row);
+    });
+    $('add-segment').disabled = ro || list.length >= MAX_EXTRA;
+  }
+
+  $('add-segment').addEventListener('click', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    var l = extraClipsOf(x);
+    // Start where the previous segment ends (the question clip for the first one).
+    var prev = l.length ? l[l.length - 1] : x.questionClip;
+    var seg = {};
+    if (prev && prev.end !== undefined && !isNaN(parseTime(prev.end))) seg.start = prev.end;
+    l.push(seg);
+    saveExtraClips(x, l);
+    renderExtraClips(x, true);
+    renderWarnings();
+    var ends = $('extra-clips').querySelectorAll('.clip-end');
+    if (ends.length) ends[ends.length - 1].focus();
   });
 
   function setClipValue(name, which, value) {

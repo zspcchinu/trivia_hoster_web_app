@@ -237,3 +237,7 @@ fieldset:disabled .try-btn { pointer-events: auto; opacity: 1; }
 .reveal-src .inline { display: inline-flex; gap: 8px; align-items: center; }
 .preview-pick { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .preview-pick .source-pick { margin-bottom: 0; }
+
+/* Extra question segments */
+.extra-add { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; }
+.extra-clips .clip { margin-bottom: 10px; }

@@ -32,7 +32,8 @@ function defaultState() {
     // Video command for the display. cmdSeq increases on every new command so a display
     // acts on it exactly once; mode/playing/position let a freshly loaded display restore
     // what should be on screen.
-    video: { mode: 'question', playing: false, cmdSeq: 0, position: null },
+    // segment: which question segment plays in "question" mode (0 = questionClip, see Clip.segments).
+    video: { mode: 'question', playing: false, cmdSeq: 0, position: null, segment: 0 },
     // Grid questions: current size and the uncovered areas (see public/shared/grid.js).
     grid: null,
     // Picture clue questions: how many pictures are on the TV (see public/shared/clues.js).
@@ -80,7 +81,7 @@ function selectQuestion(state, id, q) {
     highlights: false,
     imageShown: false,
     answerText: false,
-    video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
+    video: bumpVideo(state, { mode: 'question', playing: false, position: null, segment: 0 }),
     playback: idlePlayback(id),
     buzzer: { ...defaultBuzzer(), resultSeq: state.buzzer.resultSeq },
   };
@@ -97,7 +98,7 @@ function clearSelection(state) {
     answerText: false,
     grid: null,
     cluesShown: 0,
-    video: bumpVideo(state, { mode: 'question', playing: false, position: null }),
+    video: bumpVideo(state, { mode: 'question', playing: false, position: null, segment: 0 }),
     playback: idlePlayback(null),
     buzzer: { ...defaultBuzzer(), resultSeq: state.buzzer.resultSeq },
   };
@@ -128,8 +129,8 @@ function setStage(state, stage, q) {
     if (stage === 'standby') {
       if (state.video.playing) next.video = bumpVideo(state, { playing: false });
     } else if (stage === 'question' && from === 'standby') {
-      // Showing the question starts its clip from the beginning.
-      next.video = bumpVideo(state, { mode: 'question', playing: true, position: null });
+      // Showing the question starts its clip (first segment) from the beginning.
+      next.video = bumpVideo(state, { mode: 'question', playing: true, position: null, segment: 0 });
     } else if (stage === 'full') {
       next.video = bumpVideo(state, { mode: 'full', playing: true, position: null });
     } else if (from === 'full' && stage === 'question') {
@@ -251,6 +252,18 @@ function applyCommand(state, cmd, questions) {
       const done = { ...state.done };
       delete done[doneKey(state)];
       return { ...state, done };
+    }
+    case 'playSegment':
+    case 'nextSegment': {
+      // Question segments, one by one: segment 0 is the question clip, then extraClips.
+      if (!Clip.playable(q)) return state;
+      const cur = state.video.segment || 0;
+      const idx = cmd.type === 'nextSegment' ? cur + 1 : cmd.index;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= Clip.segments(q)) return state;
+      let next = state;
+      if (state.stage === 'standby') next = setStage(state, 'question', q);
+      else if (state.stage === 'full') next = { ...state, stage: state.answerText ? 'answer' : 'question', answerText: false };
+      return { ...next, video: bumpVideo(next, { mode: 'question', segment: idx, playing: true, position: null }) };
     }
     case 'playFull': {
       // Plays the reveal clip; it reveals the answer without the answer text.
@@ -400,6 +413,7 @@ function sanitizeState(raw, questions) {
     playing: false,
     cmdSeq: Number.isInteger(v.cmdSeq) && v.cmdSeq >= 0 ? v.cmdSeq : 0,
     position: typeof v.position === 'number' && Number.isFinite(v.position) ? v.position : null,
+    segment: Number.isInteger(v.segment) && v.segment > 0 && v.segment < Clip.segments(q) ? v.segment : 0,
   };
   s.playback = idlePlayback(s.questionId);
   s.grid = sanitizeGrid(raw.grid, q);

@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { QuestionSets, setNameError } = require('../server/sets');
-const { isLocalRequest, uploadNameError } = require('../server/editor');
+const { isLocalRequest, uploadNameError, countMediaRefs } = require('../server/editor');
 const { makeFixture, startServer, connectClient, emitCmd, nextState, SVG } = require('./helpers');
 
 const QUIET = { log() {}, warn() {}, error() {}, info() {} };
@@ -278,4 +278,51 @@ test('upload names are checked', () => {
   assert.match(uploadNameError('notes.txt'), /picture, video and audio/);
   assert.strictEqual(uploadNameError('song.mp3'), null);
   assert.match(uploadNameError('x.png '), /dot or space/);
+});
+
+test('editor API: renaming a media file', async (t) => {
+  const fx = fixture(t);
+  fs.writeFileSync(path.join(fx.mediaDir, 'pics', 'blue.svg'), SVG('#0000ff'));
+  const srv = await server(t, fx);
+  const rename = (body) => request(srv.url + '/api/editor/media/rename', { method: 'POST', headers: EDIT, body });
+  const files = () => fs.readdirSync(path.join(fx.mediaDir, 'pics')).sort();
+
+  // The open set ('questions') is updated by the editor itself, so it doesn't count as "used elsewhere".
+  const ok = await rename({ from: 'pics/red.svg', name: 'crimson.svg', set: 'questions' });
+  assert.strictEqual(ok.status, 200);
+  assert.deepStrictEqual(ok.json, { path: 'pics/crimson.svg', from: 'pics/red.svg' });
+  assert.deepStrictEqual(files(), ['blue.svg', 'crimson.svg']);
+
+  // Another saved set uses it: ask first, then rename with force.
+  writeSet(fx, 'mine', { version: 1, questions: [{ id: 'c', type: 'clues', prompt: 'P', answer: 'A', clues: [{ imageFile: 'pics\\crimson.svg' }] }] });
+  const used = await rename({ from: 'pics/crimson.svg', name: 'ra.svg', set: 'questions' });
+  assert.strictEqual(used.status, 409);
+  assert.deepStrictEqual(used.json.usedIn, ['mine']);
+  assert.deepStrictEqual(files(), ['blue.svg', 'crimson.svg']);
+  const forced = await rename({ from: 'pics/crimson.svg', name: 'ra.svg', set: 'questions', force: true });
+  assert.strictEqual(forced.status, 200);
+  assert.deepStrictEqual(files(), ['blue.svg', 'ra.svg']);
+
+  // Letter case only is fine; a clash with another file is not.
+  assert.strictEqual((await rename({ from: 'pics/ra.svg', name: 'Ra.svg', set: 'mine' })).status, 200);
+  assert.deepStrictEqual(files(), ['Ra.svg', 'blue.svg']);
+  assert.strictEqual((await rename({ from: 'pics/Ra.svg', name: 'BLUE.svg', set: 'mine' })).status, 409);
+
+  for (const [body, status] of [
+    [{ from: 'pics/Ra.svg', name: 'ra.png' }, 400], // extension stays
+    [{ from: 'pics/Ra.svg', name: 'a/b.svg' }, 400],
+    [{ from: '../x.svg', name: 'y.svg' }, 400],
+    [{ from: 'pics/ra.svg', name: 'z.svg' }, 404], // wrong case: not the file as written
+    [{ from: 'pics/none.svg', name: 'z.svg' }, 404],
+  ]) {
+    const r = await rename({ ...body, set: 'mine' });
+    assert.strictEqual(r.status, status, JSON.stringify(body));
+  }
+  assert.deepStrictEqual(files(), ['Ra.svg', 'blue.svg']);
+});
+
+test('media references are counted anywhere in a set', () => {
+  const doc = { questions: [{ imageFile: 'a/b.jpg' }, { clues: [{ imageFile: 'a\\b.jpg' }, { imageFile: 'a/c.jpg' }] }] };
+  assert.strictEqual(countMediaRefs(doc, 'a/b.jpg'), 2);
+  assert.strictEqual(countMediaRefs(doc, 'a/x.jpg'), 0);
 });

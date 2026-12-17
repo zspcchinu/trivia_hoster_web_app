@@ -51,6 +51,17 @@ function uploadNameError(name) {
   return null;
 }
 
+/** How many string values in a question document equal this media path (backslashes count as slashes). */
+function countMediaRefs(doc, rel) {
+  let n = 0;
+  const walk = (v) => {
+    if (typeof v === 'string') { if (v.trim().replace(/\\/g, '/') === rel) n++; } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') Object.keys(v).forEach((k) => walk(v[k]));
+  };
+  walk(doc);
+  return n;
+}
+
 function mediaKind(name) {
   if (IMAGE_EXT.test(name)) return 'image';
   if (VIDEO_EXT.test(name)) return 'video';
@@ -232,8 +243,55 @@ function mountEditor(app, { sets, questions, state, switchSet, mediaDir, publicD
     req.pipe(out);
   });
 
+  // Rename a media file, in its folder: { from: "round3/10_caps.jpg", name: "ra.jpg", set, force }.
+  // The extension stays. When other saved sets (not `set`, whose open copy the editor updates
+  // itself) use the file, it answers 409 { usedIn } unless force is set.
+  api.post('/media/rename', (req, res) => {
+    const body = req.body || {};
+    const from = normalizeMediaPath(String(body.from || ''));
+    if (from.error || !from.rel) return res.status(400).json({ error: `File ${from.error || 'is missing'}` });
+    const name = String(body.name || '').trim();
+    const nameErr = uploadNameError(name);
+    if (nameErr) return res.status(400).json({ error: nameErr });
+    const oldName = from.rel.slice(from.rel.lastIndexOf('/') + 1);
+    if (path.extname(name).toLowerCase() !== path.extname(oldName).toLowerCase()) {
+      return res.status(400).json({ error: `Keep the extension "${path.extname(oldName)}"` });
+    }
+    const folder = from.rel.includes('/') ? from.rel.slice(0, from.rel.lastIndexOf('/')) : '';
+    const to = folder ? `${folder}/${name}` : name;
+    const src = path.join(mediaDir, ...from.rel.split('/'));
+    const dest = path.join(mediaDir, ...to.split('/'));
+    let entries;
+    try { entries = fs.readdirSync(path.dirname(src)); } catch { entries = []; }
+    // Exact case: the file the questions point to must be there as written.
+    if (!entries.includes(oldName) || !fs.statSync(src).isFile()) {
+      return res.status(404).json({ error: `"${from.rel}" is not in the media folder` });
+    }
+    if (name === oldName) return res.json({ path: to, from: from.rel });
+    // A change of letter case only is fine; any other file with that name is a clash.
+    const clash = entries.find((f) => f.toLowerCase() === name.toLowerCase() && f !== oldName);
+    if (clash) return res.status(409).json({ error: `"${folder ? folder + '/' : ''}${clash}" already exists` });
+    if (!body.force) {
+      const usedIn = sets.list()
+        .filter((s) => s.name !== body.set)
+        .filter((s) => { try { return countMediaRefs(sets.read(s.name).doc, from.rel) > 0; } catch { return false; } })
+        .map((s) => s.name);
+      if (usedIn.length) {
+        return res.status(409).json({ error: `Also used in: ${usedIn.join(', ')}`, usedIn });
+      }
+    }
+    try {
+      fs.renameSync(src, dest);
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    log.info && log.info(`Renamed media/${from.rel} to media/${to}`);
+    questions.load();
+    res.json({ path: to, from: from.rel });
+  });
+
   app.use('/api/editor', api);
   app.get('/editor', guard, (req, res) => res.sendFile(path.join(publicDir, 'editor', 'index.html')));
 }
 
-module.exports = { mountEditor, listMedia, uploadNameError, isLocalRequest, setNameError };
+module.exports = { mountEditor, listMedia, countMediaRefs, uploadNameError, isLocalRequest, setNameError };

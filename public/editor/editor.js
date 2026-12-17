@@ -608,6 +608,8 @@
         acts.appendChild(b);
       }
       act('Choose…', 'Choose or upload the picture', function () { openMedia('image', 'clue:' + i); });
+      act('Rename…', 'Rename this picture file in the media folder', function () { renameMediaFile(c.imageFile); },
+        !c.imageFile || th.classList.contains('missing'));
       act('↑', 'Move up', function () { moveClue(i, i - 1); }, i === 0);
       act('↓', 'Move down', function () { moveClue(i, i + 1); }, i === list.length - 1);
       act('✕', 'Remove this picture', function () {
@@ -1528,6 +1530,54 @@
     var x = q();
     if (x) openMedia(x.type === 'audio' ? 'audio' : 'video', fileField(x));
   });
+
+  /** Renames a file in the media folder (same folder, same extension) and points every
+   * question of the open set that used it to the new name. */
+  function renameMediaFile(file) {
+    if (!file || readOnly()) return;
+    file = String(file).trim().replace(/\\/g, '/');
+    var slash = file.lastIndexOf('/');
+    var folder = slash === -1 ? '' : file.slice(0, slash + 1);
+    var oldName = file.slice(slash + 1);
+    var dot = oldName.lastIndexOf('.');
+    var ext = dot > 0 ? oldName.slice(dot) : '';
+    var base = dot > 0 ? oldName.slice(0, dot) : oldName;
+    var input = prompt('New name for "' + file + '" (the ' + (ext || 'file') + ' extension stays):', base);
+    if (input === null) return;
+    input = input.trim();
+    if (ext && input.toLowerCase().slice(-ext.length) === ext.toLowerCase()) input = input.slice(0, -ext.length);
+    if (!input || input === base) return;
+    var name = input + ext;
+    var body = { from: file, name: name, set: cur && cur.name };
+    api('/media/rename', { method: 'POST', body: body }).catch(function (err) {
+      if (!(err.data && err.data.usedIn)) throw err;
+      if (!confirm('"' + file + '" is also used in: ' + err.data.usedIn.join(', ') +
+        '.\n\nThose questions would show the picture as missing until you change them there.\n\nRename anyway?')) return null;
+      body.force = true;
+      return api('/media/rename', { method: 'POST', body: body });
+    }).then(function (res) {
+      if (!res) return;
+      var n = replaceMediaRefs(cur.doc, res.from, res.path);
+      if (n) markDirty();
+      renderList();
+      renderForm();
+      scheduleCheck();
+      toast('Renamed to ' + folder + name + (n ? ' · save to keep the change in this set' : ''));
+    }).catch(function (err) { toast(err.message, true); });
+  }
+
+  /** Points every string in the document equal to media path `from` to `to`. Returns the count. */
+  function replaceMediaRefs(doc, from, to) {
+    var n = 0;
+    (function walk(o) {
+      if (!o || typeof o !== 'object') return;
+      Object.keys(o).forEach(function (k) {
+        var v = o[k];
+        if (typeof v === 'string' && v.trim().replace(/\\/g, '/') === from) { o[k] = to; n++; } else walk(v);
+      });
+    })(doc);
+    return n;
+  }
 
   function openMedia(kind, field) {
     media.kind = kind;

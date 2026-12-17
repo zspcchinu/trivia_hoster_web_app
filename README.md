@@ -224,6 +224,9 @@ For safety it doesn't open from other devices; start the server with `TRIVIA_EDI
   The ID is filled in from the prompt until you change it.
 - **Pictures and videos:** **Choose or upload…** opens the media browser. Drag files onto it (or pick them) to copy
   them into the media folder, into the folder you type.
+- **Picture clues:** **Rename…** next to a picture renames the file in the media folder (same folder, same
+  extension) and updates every question in the open set that uses it; press **Save** to keep that. If another set
+  also uses the file, you're asked first, because that set would then show the picture as missing.
 - **Video clips:** play or scrub the video (`K` play/pause, `J`/`L` ±1 s, `,`/`.` one frame), then press **Set
   start here** / **Set end here**. **▶ Play clip** plays just that part.
 - **Grid questions:** set the starting grid and scoring, and click tiles in the preview to try the reveal.

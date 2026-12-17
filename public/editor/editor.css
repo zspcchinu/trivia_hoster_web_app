@@ -104,6 +104,13 @@ fieldset:disabled .btn, fieldset:disabled .type-btn { pointer-events: none; opac
 .qitem:hover { background: #1b1e23; }
 .qitem.on { background: #1c2a44; box-shadow: inset 3px 0 0 var(--blue); }
 .qitem.drag-over { box-shadow: inset 0 2px 0 var(--accent); }
+.qgroup {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 10px; background: #20242b; border-bottom: 1px solid var(--line);
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #c9d2de;
+}
+.qgroup .qg-count { margin-left: auto; font-weight: 600; color: var(--muted); }
 .qitem .qtext { min-width: 0; }
 .qitem .qmeta { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .qitem .qprompt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

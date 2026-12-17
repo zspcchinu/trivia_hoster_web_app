@@ -147,6 +147,18 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: 
 .qitem .qflags { display: flex; gap: 4px; align-items: center; }
 .qitem.live { background: #13261b; box-shadow: inset 4px 0 0 var(--live); }
 .qitem.pending { background: #3a2f10; box-shadow: inset 4px 0 0 var(--warn); }
+.qgroup {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; background: #20242b; border-bottom: 1px solid var(--line);
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #c9d2de;
+  cursor: pointer; user-select: none;
+}
+.qgroup:hover { background: #262b33; }
+.qgroup .qicon { font-size: 15px; }
+.qgroup .qg-arrow { width: 12px; color: var(--muted); transition: transform 0.15s; }
+.qgroup.folded .qg-arrow { transform: rotate(-90deg); }
+.qgroup .qg-count { margin-left: auto; font-weight: 600; color: var(--muted); }
 .badge {
   font-size: 10px;
   font-weight: 700;

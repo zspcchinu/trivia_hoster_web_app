@@ -372,22 +372,18 @@
     var shown = qs.filter(matchesTag).length;
     $('count').textContent = '(' + (tagFilter ? shown + ' of ' : '') + qs.length + ')';
     list.innerHTML = '';
-    qs.forEach(function (x, i) {
-      var li = document.createElement('li');
-      li.className = 'qitem' + (i === sel ? ' on' : '');
-      li.dataset.index = i;
-      li.draggable = !readOnly();
-      var w = warningsFor(i);
-      li.innerHTML =
-        '<span class="qicon">' + (TYPE_ICON[x.type] || '•') + '</span>' +
-        '<span class="qtext"><div class="qmeta"></div><div class="qprompt"></div><div class="qtags"></div></span>' +
-        '<span class="warn"' + (w.length ? ' title="' + Highlight.escapeHtml(w.join('\n')) + '"' : '') + '>' + (w.length ? '⚠' : '') + '</span>';
-      li.querySelector('.qmeta').textContent = (i + 1) + '. ' + [x.category, TYPE_NAME[x.type] || x.type].filter(Boolean).join(' · ');
-      li.querySelector('.qprompt').textContent = x.prompt && String(x.prompt).trim() ? x.prompt : '(no prompt yet)';
-      renderItemTags(li, x);
-      li.hidden = !matchesTag(x) && i !== sel; // the open question stays visible
-      li.addEventListener('click', function () { select(i); });
-      list.appendChild(li);
+    // Grouped by type; inside a group, file order.
+    Groups.group(qs).forEach(function (g) {
+      var head = document.createElement('li');
+      head.className = 'qgroup';
+      head.dataset.type = g.type;
+      var shownInGroup = g.items.filter(function (it) { return matchesTag(it.q) || it.index === sel; }).length;
+      head.innerHTML = '<span class="qicon">' + g.icon + '</span><span class="qg-name"></span><span class="qg-count"></span>';
+      head.querySelector('.qg-name').textContent = g.name;
+      head.querySelector('.qg-count').textContent = (tagFilter ? shownInGroup + ' of ' : '') + g.items.length;
+      head.hidden = !shownInGroup;
+      list.appendChild(head);
+      g.items.forEach(function (it, n) { list.appendChild(listItem(it.q, it.index, n)); });
     });
     var cats = new Set(qs.map(function (x) { return x.category; }).filter(Boolean));
     $('categories').innerHTML = '';
@@ -395,25 +391,62 @@
     document.querySelectorAll('.add-q').forEach(function (b) { b.disabled = readOnly(); });
   }
 
+  function itemMeta(x, n) {
+    return (n + 1) + '. ' + [x.category, TYPE_NAME[x.type] || x.type].filter(Boolean).join(' · ');
+  }
+
+  /** Position of question i inside its type group (0-based). */
+  function groupPos(i) {
+    var qs = questions();
+    var n = 0;
+    for (var k = 0; k < i; k++) if (qs[k].type === qs[i].type) n++;
+    return n;
+  }
+
+  function itemEl(i) {
+    return $('qlist').querySelector('.qitem[data-index="' + i + '"]');
+  }
+
+  function listItem(x, i, n) {
+    var li = document.createElement('li');
+    li.className = 'qitem' + (i === sel ? ' on' : '');
+    li.dataset.index = i;
+    li.dataset.type = x.type;
+    li.draggable = !readOnly();
+    var w = warningsFor(i);
+    li.innerHTML =
+      '<span class="qicon">' + (TYPE_ICON[x.type] || '•') + '</span>' +
+      '<span class="qtext"><div class="qmeta"></div><div class="qprompt"></div><div class="qtags"></div></span>' +
+      '<span class="warn"' + (w.length ? ' title="' + Highlight.escapeHtml(w.join('\n')) + '"' : '') + '>' + (w.length ? '⚠' : '') + '</span>';
+    li.querySelector('.qmeta').textContent = itemMeta(x, n);
+    li.querySelector('.qprompt').textContent = x.prompt && String(x.prompt).trim() ? x.prompt : '(no prompt yet)';
+    renderItemTags(li, x);
+    li.hidden = !matchesTag(x) && i !== sel; // the open question stays visible
+    li.addEventListener('click', function () { select(i); });
+    return li;
+  }
+
   // Drag to reorder.
   var dragFrom = -1;
+  var dragType = null; // questions move only inside their own type group
   $('qlist').addEventListener('dragstart', function (e) {
     var li = e.target.closest('.qitem');
     if (!li || readOnly()) return;
     dragFrom = Number(li.dataset.index);
+    dragType = li.dataset.type;
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(dragFrom));
   });
   $('qlist').addEventListener('dragover', function (e) {
     var li = e.target.closest('.qitem');
-    if (dragFrom < 0 || !li) return;
+    if (dragFrom < 0 || !li || li.dataset.type !== dragType) return;
     e.preventDefault();
     document.querySelectorAll('.qitem.drag-over').forEach(function (x) { x.classList.remove('drag-over'); });
     li.classList.add('drag-over');
   });
   $('qlist').addEventListener('drop', function (e) {
     var li = e.target.closest('.qitem');
-    if (dragFrom < 0 || !li) return;
+    if (dragFrom < 0 || !li || li.dataset.type !== dragType) return;
     e.preventDefault();
     moveQuestion(dragFrom, Number(li.dataset.index));
     dragFrom = -1;
@@ -443,7 +476,7 @@
     tryReveals = [];
     renderList();
     renderForm();
-    var item = $('qlist').children[i];
+    var item = itemEl(i);
     if (item) item.scrollIntoView({ block: 'nearest' });
   }
 
@@ -797,10 +830,10 @@
   });
 
   function updateListItem() {
-    var li = $('qlist').children[sel];
+    var li = itemEl(sel);
     var x = q();
     if (!li || !x) return;
-    li.querySelector('.qmeta').textContent = (sel + 1) + '. ' + [x.category, TYPE_NAME[x.type] || x.type].filter(Boolean).join(' · ');
+    li.querySelector('.qmeta').textContent = itemMeta(x, groupPos(sel));
     li.querySelector('.qprompt').textContent = x.prompt && String(x.prompt).trim() ? x.prompt : '(no prompt yet)';
     li.querySelector('.qicon').textContent = TYPE_ICON[x.type] || '•';
     renderItemTags(li, x);
@@ -834,7 +867,8 @@
     b.addEventListener('click', function () {
       if (readOnly()) return;
       var x = newQuestion(b.dataset.type);
-      var at = sel >= 0 ? sel + 1 : questions().length;
+      // Next to the open question when it has the same type, else at the end of its type group.
+      var at = q() && q().type === x.type ? sel + 1 : Groups.insertIndex(questions(), x.type);
       questions().splice(at, 0, x);
       if (liveWarnings) liveWarnings.splice(at, 0, []);
       if (cur.warnings) cur.warnings.splice(at, 0, []);
@@ -843,13 +877,22 @@
       markDirty();
       renderList();
       renderForm();
-      $('qlist').children[at].scrollIntoView({ block: 'nearest' });
+      itemEl(at).scrollIntoView({ block: 'nearest' });
       $('f-prompt').focus();
     });
   });
 
-  $('q-up').addEventListener('click', function () { moveQuestion(sel, sel - 1); });
-  $('q-down').addEventListener('click', function () { moveQuestion(sel, sel + 1); });
+  /** The nearest question of the same type above (-1) or below (+1), or -1 for none:
+   * the list is grouped by type, so questions move inside their group. */
+  function sameTypeNeighbour(delta) {
+    var qs = questions();
+    var x = q();
+    if (!x) return -1;
+    for (var i = sel + delta; i >= 0 && i < qs.length; i += delta) if (qs[i].type === x.type) return i;
+    return -1;
+  }
+  $('q-up').addEventListener('click', function () { moveQuestion(sel, sameTypeNeighbour(-1)); });
+  $('q-down').addEventListener('click', function () { moveQuestion(sel, sameTypeNeighbour(1)); });
   $('q-dup').addEventListener('click', function () {
     var x = q();
     if (!x || readOnly()) return;

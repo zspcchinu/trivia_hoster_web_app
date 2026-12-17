@@ -124,7 +124,7 @@ from also switching to fullscreen.
 
 | Area | What it does |
 |---|---|
-| **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. If the set has tags, the menu above the list shows only the questions with one tag; **Previous/Next** (and `↑`/`↓`) then skip the others. The choice is remembered per set. |
+| **Question list** (left) | Click a question to select it. The TV goes to standby and the question's image or video starts loading. If something is already showing on the TV, you need to **click a second time** to confirm the switch. ⚠ marks a question with a problem. Questions are **grouped by type** (text, image, audio, video, grid reveal, picture clues), in file order inside each group; click a group's header to fold it (the selected question stays visible). **Previous/Next** go down the list as shown. If the set has tags, the menu above the list shows only the questions with one tag; **Previous/Next** (and `↑`/`↓`) then skip the others. The choice is remembered per set. |
 | **✓ Done** (`D`) | When you have finished a question: the TV goes to standby, nothing is selected, and the question moves to the **Done** section under the list. **Previous/Next** (and `↑`/`↓`) skip done questions, so `↓` brings up the next one. Click a done question to open it again, **↩** to move it back to the list, or **Move all back** for a new game. Done questions are remembered per set, also after a restart. |
 | **Display stage** | **Standby**: blank screen. **Show question**: the prompt. **Reveal answer**: the prompt plus the answer. For **video and audio questions**, **Reveal answer (clip)** plays the reveal clip *without* the answer text, and **Show answer text** (`A`) shows or hides the text on its own: during the clip it appears under the clip, otherwise on its own. So you can reveal the clip, the text, or both. |
 | **Highlights** | Turns on yellow highlighting of the question's highlight phrases on the TV. |
@@ -220,7 +220,7 @@ For safety it doesn't open from other devices; start the server with `TRIVIA_EDI
 
 - **Sets:** create, duplicate, rename and delete sets at the top. The samples are read-only: use **Duplicate** to
   make your own copy. **Use for the game** loads the set on `/control`.
-- **Questions:** add one of each type at the bottom left; reorder with ↑ ↓ or by dragging; duplicate or delete.
+- **Questions:** the list is grouped by type. Add one of each type at the bottom left (it goes after the open question, or at the end of its group); reorder inside a group with ↑ ↓ or by dragging; duplicate or delete.
   The ID is filled in from the prompt until you change it.
 - **Pictures and videos:** **Choose or upload…** opens the media browser. Drag files onto it (or pick them) to copy
   them into the media folder, into the folder you type.

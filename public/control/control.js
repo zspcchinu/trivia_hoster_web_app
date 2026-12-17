@@ -91,11 +91,13 @@
     // Always relative to the selected question, so pressing the same arrow again confirms.
     // It skips done questions and, with a tag filter on, moves through the matching ones only.
     var base = state && state.questionId;
-    var idx = questions.findIndex(function (q) { return q.id === base; });
+    // It follows the list as shown: grouped by type.
+    var list = Groups.ordered(questions);
+    var idx = list.findIndex(function (q) { return q.id === base; });
     if (delta > 0) {
-      for (var i = idx + 1; i < questions.length; i++) if (inList(questions[i])) return questions[i].id;
+      for (var i = idx + 1; i < list.length; i++) if (inList(list[i])) return list[i].id;
     } else {
-      for (var j = (idx === -1 ? questions.length : idx) - 1; j >= 0; j--) if (inList(questions[j])) return questions[j].id;
+      for (var j = (idx === -1 ? list.length : idx) - 1; j >= 0; j--) if (inList(list[j])) return list[j].id;
     }
     return null;
   }
@@ -123,14 +125,15 @@
     list.innerHTML = '';
     ids.forEach(function (id) {
       var q = byId.get(id);
-      var n = questions.indexOf(q) + 1;
+      // Numbered as in the grouped list: "Audio 3".
+      var n = questions.filter(function (x) { return x.type === q.type; }).indexOf(q) + 1;
       var li = document.createElement('li');
       li.className = 'qitem done';
       li.dataset.id = id;
       li.title = 'Click to open it again; ↩ moves it back to the list';
       li.innerHTML =
         '<span class="qicon">✓</span>' +
-        '<span class="qtext"><div class="qcat">' + Highlight.escapeHtml(n + '. ' + (q.category || q.type)) + '</div>' +
+        '<span class="qtext"><div class="qcat">' + Highlight.escapeHtml([(Groups.NAME[q.type] || q.type) + ' ' + n, q.category].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="qprompt">' + Highlight.escapeHtml(q.prompt || '(no prompt)') + '</div></span>' +
         '<button class="btn btn-small undo-done" type="button" title="Move back to the list">↩</button>';
       li.addEventListener('click', function () { requestSelect(id); });
@@ -209,34 +212,63 @@
 
   // ------------------------------------------------------------ rendering
 
+  // Groups the host folded away (by type), kept across reloads.
+  var COLLAPSED_KEY = 'trivia.control.collapsed';
+  var collapsed = (function () {
+    try { var v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  })();
+  function toggleGroup(type) {
+    var i = collapsed.indexOf(type);
+    if (i === -1) collapsed.push(type); else collapsed.splice(i, 1);
+    try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed)); } catch (e) { /* ignore */ }
+    updateList();
+  }
+
   function renderList() {
     var list = $('list');
     list.innerHTML = '';
     renderTagFilter();
-    questions.forEach(function (q, i) {
-      var li = document.createElement('li');
-      li.className = 'qitem';
-      li.dataset.id = q.id;
-      li.title = q.prompt;
-      li.innerHTML =
-        '<span class="qicon" aria-label="' + q.type + '">' + (TYPE_ICON[q.type] || '•') + '</span>' +
-        '<span class="qtext"><div class="qcat">' + Highlight.escapeHtml((i + 1) + '. ' + (q.category || q.type)) + '</div>' +
-        '<div class="qprompt">' + Highlight.escapeHtml(q.prompt || '(no prompt)') + '</div>' +
-        ((q.tags || []).length ? '<div class="qtags">' + q.tags.map(function (t) { return '<span class="tag">' + Highlight.escapeHtml(t) + '</span>'; }).join('') + '</div>' : '') +
-        '</span>' +
-        '<span class="qflags"></span>';
-      li.hidden = !inList(q) && q.id !== (state && state.questionId);
-      li.addEventListener('click', function () { requestSelect(q.id); });
-      list.appendChild(li);
+    Groups.group(questions).forEach(function (g) {
+      var head = document.createElement('li');
+      head.className = 'qgroup';
+      head.dataset.type = g.type;
+      head.title = 'Click to fold or unfold';
+      head.innerHTML = '<span class="qg-arrow">▾</span><span class="qicon">' + g.icon + '</span>' +
+        '<span class="qg-name">' + Highlight.escapeHtml(g.name) + '</span><span class="qg-count"></span>';
+      head.addEventListener('click', function () { toggleGroup(g.type); });
+      list.appendChild(head);
+      g.items.forEach(function (it, n) { list.appendChild(listItem(it.q, n)); });
     });
+  }
+
+  function listItem(q, i) {
+    var li = document.createElement('li');
+    li.className = 'qitem';
+    li.dataset.id = q.id;
+    li.title = q.prompt;
+    li.innerHTML =
+      '<span class="qicon" aria-label="' + q.type + '">' + (TYPE_ICON[q.type] || '•') + '</span>' +
+      '<span class="qtext"><div class="qcat">' + Highlight.escapeHtml((i + 1) + '. ' + (q.category || Groups.NAME[q.type] || q.type)) + '</div>' +
+      '<div class="qprompt">' + Highlight.escapeHtml(q.prompt || '(no prompt)') + '</div>' +
+      ((q.tags || []).length ? '<div class="qtags">' + q.tags.map(function (t) { return '<span class="tag">' + Highlight.escapeHtml(t) + '</span>'; }).join('') + '</div>' : '') +
+      '</span>' +
+      '<span class="qflags"></span>';
+    li.dataset.type = q.type;
+    li.hidden = !inList(q) && q.id !== (state && state.questionId);
+    li.addEventListener('click', function () { requestSelect(q.id); });
+    return li;
   }
 
   function updateList() {
     var liveId = state && state.questionId;
-    Array.prototype.forEach.call($('list').children, function (li) {
+    var groupOpen = {};
+    $('list').querySelectorAll('.qitem').forEach(function (li) {
       var q = byId.get(li.dataset.id);
       var isCur = li.dataset.id === liveId;
-      li.hidden = !!q && !inList(q) && !isCur; // the live question stays visible
+      var open = !q || inList(q);
+      if (open) groupOpen[li.dataset.type] = (groupOpen[li.dataset.type] || 0) + 1;
+      // The live question stays visible, even in a folded group.
+      li.hidden = (!open || collapsed.indexOf(li.dataset.type) !== -1) && !isCur;
       li.classList.toggle('live', isCur);
       li.classList.toggle('pending', li.dataset.id === pendingId);
       var flags = '';
@@ -244,6 +276,13 @@
       if (isCur && isDone(li.dataset.id)) flags += '<span class="badge badge-done" title="Marked done earlier">DONE</span>';
       if (q && q.warnings.length) flags += '<span class="badge badge-warn" title="' + Highlight.escapeHtml(q.warnings.join('\n')) + '">⚠</span>';
       li.querySelector('.qflags').innerHTML = flags;
+    });
+    $('list').querySelectorAll('.qgroup').forEach(function (h) {
+      var n = groupOpen[h.dataset.type] || 0;
+      var folded = collapsed.indexOf(h.dataset.type) !== -1;
+      h.hidden = !n && !h.parentNode.querySelector('.qitem.live[data-type="' + h.dataset.type + '"]');
+      h.classList.toggle('folded', folded);
+      h.querySelector('.qg-count').textContent = n;
     });
     // Count: the questions still to play (matching the filter), out of all.
     var open = questions.filter(inList).length;

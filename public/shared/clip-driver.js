@@ -176,7 +176,7 @@
       }
       question = q;
       qid = q.id;
-      var source = Clip.sourceOf(q);
+      var source = Clip.sourceOf(q, state.video.mode);
       if (!source) {
         if (srcKey) unload();
         if (missingReported !== q.id + ':' + state.video.mode) {
@@ -189,7 +189,11 @@
         }
         return;
       }
-      if (source.kind + ':' + (source.url || source.id) !== srcKey) load(source);
+      if (source.kind + ':' + (source.url || source.id) !== srcKey) {
+        // The reveal can use its own video: report under the mode it is loaded for.
+        mode = state.video.mode === 'full' ? 'full' : 'question';
+        load(source);
+      }
 
       var v = state.video;
       if (v.cmdSeq !== lastSeq) {

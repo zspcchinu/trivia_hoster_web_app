@@ -229,3 +229,11 @@ fieldset:disabled .try-btn { pointer-events: auto; opacity: 1; }
 .clue-fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .clue-acts { display: flex; gap: 6px; }
 .clue-settings { margin-top: 14px; }
+
+/* Separate reveal video */
+.reveal-src { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 10px; }
+.reveal-src .source-pick { margin-bottom: 0; }
+.reveal-src > input, .reveal-src .inline input { min-width: 320px; }
+.reveal-src .inline { display: inline-flex; gap: 8px; align-items: center; }
+.preview-pick { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.preview-pick .source-pick { margin-bottom: 0; }

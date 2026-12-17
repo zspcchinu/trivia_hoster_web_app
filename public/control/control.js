@@ -940,7 +940,8 @@
     var ok = !!Clip.sourceOf(q);
     var isAudio = q.type === 'audio';
     var yt = q.source === 'youtube';
-    $('video-title').textContent = (isAudio ? 'Audio' : 'Video') + (yt ? ' · YouTube' : '');
+    $('video-title').textContent = (isAudio ? 'Audio' : 'Video') + (yt ? ' · YouTube' : '') +
+      (q.reveal ? ' · own reveal video' + (q.reveal.kind === 'youtube' ? ' (YouTube)' : '') : '');
     var nowWhere = Clip.playsOn(q, state.video.mode);
     $('video-where').textContent = isAudio
       ? (q.revealOnTv ? 'Plays on this laptop; the reveal clip plays on the TV' : 'Plays on this laptop, not on the TV')

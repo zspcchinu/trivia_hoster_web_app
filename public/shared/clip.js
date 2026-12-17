@@ -60,8 +60,18 @@
     return 'display';
   }
 
-  /** { kind: 'file', url } | { kind: 'youtube', id } | null when the media is missing. */
-  function sourceOf(question) {
+  /** { kind: 'file', url } | { kind: 'youtube', id } | null when the media is missing.
+   *  Where the clip for this mode comes from. The reveal ("full") uses the question's separate
+   *  reveal video when it has one. */
+  function sourceOf(question, mode) {
+    if (!playable(question)) return null;
+    var r = mode === 'full' ? question.reveal : null;
+    if (r && r.kind === 'youtube' && r.id) return { kind: 'youtube', id: r.id };
+    if (r && r.kind === 'file' && r.url) return { kind: 'file', url: r.url };
+    return mainSource(question);
+  }
+
+  function mainSource(question) {
     if (!playable(question)) return null;
     if (question.source === 'youtube') return question.youtube ? { kind: 'youtube', id: question.youtube } : null;
     return question.media && question.media.url ? { kind: 'file', url: question.media.url } : null;

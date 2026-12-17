@@ -243,6 +243,10 @@ function normalizeQuestion(raw, index, mediaDir) {
     pointsPerClue: null,
     questionClip: null,
     revealClip: null,
+    // Video and audio questions: a separate video for the reveal (e.g. the song with lyrics):
+    // { kind: 'youtube', id } or { kind: 'file', file, url, ok, status }. null: the reveal uses
+    // the question's own clip source.
+    reveal: null,
     media: null, // { url, thumbUrl?, ok, status }
     warnings,
   };
@@ -359,13 +363,37 @@ function normalizeQuestion(raw, index, mediaDir) {
       if (type === 'video') resolveMedia('videoFile', VIDEO_EXT, 'a video');
       else resolveMedia('audioFile', new RegExp(AUDIO_EXT.source + '|' + VIDEO_EXT.source, 'i'), 'an audio or video');
     }
+    const hasRevealYt = r.revealYoutube !== undefined && r.revealYoutube !== null && r.revealYoutube !== '';
+    const hasRevealFile = r.revealVideoFile !== undefined && r.revealVideoFile !== null && r.revealVideoFile !== '';
+    if (hasRevealYt) {
+      if (hasRevealFile) warnings.push('Both "revealYoutube" and "revealVideoFile" are set; using YouTube');
+      const yt = parseYouTube(String(r.revealYoutube));
+      if (yt.error) warnings.push(`revealYoutube: ${yt.error}; the reveal uses the question's own clip`);
+      else q.reveal = { kind: 'youtube', id: yt.id };
+    } else if (hasRevealFile) {
+      const n = normalizeMediaPath(r.revealVideoFile);
+      if (n.error) {
+        warnings.push(`revealVideoFile: ${n.error}; the reveal uses the question's own clip`);
+      } else {
+        if (!VIDEO_EXT.test(n.rel)) warnings.push(`revealVideoFile "${n.rel}" does not look like a video file`);
+        const check = checkMediaFile(mediaDir, n.rel);
+        if (check.status === 'missing') {
+          warnings.push(`Reveal video not found: media/${n.rel}; the reveal uses the question's own clip`);
+        } else {
+          if (check.status === 'case-mismatch') {
+            warnings.push(`Reveal video filename case differs: "${n.rel}" but the file is "${check.actual}". This breaks on Linux; fix the spelling.`);
+          }
+          q.reveal = { kind: 'file', file: n.rel, url: mediaUrl('/media/', check.actual), ok: check.status === 'ok', status: check.status };
+        }
+      }
+    }
     const what = type === 'video' ? 'video' : 'audio';
     const qc = normalizeClip(r.questionClip, 'questionClip');
     if (qc.error) warnings.push(qc.error);
     else if (!qc.clip) warnings.push(`questionClip is missing; the question stage will play the whole ${what}`);
     q.questionClip = qc.clip || null;
     const rc = normalizeClip(r.revealClip, 'revealClip');
-    if (rc.error) warnings.push(rc.error + `; the reveal will play the whole ${what}`);
+    if (rc.error) warnings.push(rc.error + `; the reveal will play the whole ${q.reveal ? 'reveal video' : what}`);
     q.revealClip = rc.clip || null;
     if (type === 'audio') {
       if (r.revealOnTv !== undefined && typeof r.revealOnTv !== 'boolean') warnings.push('revealOnTv must be true or false');

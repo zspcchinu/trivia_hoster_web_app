@@ -320,6 +320,7 @@ The sets are plain JSON, so you can also edit them in any text editor. The serve
 | `youtube` | no | Video and audio questions: play from YouTube instead of a file. A link (`youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…`) or the 11-character video id. See [YouTube](#youtube). |
 | `questionClip` | video, audio | `{ "start", "end" }`. The part played in the question stage; it stops and holds on the last frame. |
 | `revealClip` | no | The part played by **Reveal answer (clip)**. **If you leave it out, the whole video or track plays from 0 to the end.** |
+| `revealYoutube`, `revealVideoFile` | no | Video and audio questions: a separate video for the reveal, e.g. the song with lyrics. A YouTube link, or a video file in `media/`. `revealClip` times then apply to this video (no `revealClip`: the whole video). If it can't be used, the reveal plays the question's own clip. |
 | `revealOnTv` | no | Audio questions: where the reveal clip plays. Default `true`: **on the TV, with picture** (e.g. the music video). `false`: on the laptop, like the question clip. |
 | `clues` | clues | The pictures, in order: `{ "imageFile", "caption" }` (or just the file name). Up to 12. Captions are optional and show under the pictures on the reveal. |
 | `pointsPerClue`, `minPoints` | no | Picture clues: points lost for each picture shown after the first, never below `minPoints` (default 1). Default 0: fixed points. |
@@ -365,6 +366,8 @@ input as a second screen (Windows sends the sound over HDMI too: pick the TV as 
   computer running the server and off on other devices (a phone or tablet with `/control` open), so the sound plays
   only once. The setting is remembered per device.
 - Browsers block sound until you click the page once. Until then, `/control` plays muted and says so.
+- An audio question can have its own **reveal video** (editor: *Reveal video* under the reveal clip; YouTube or a
+  file), e.g. the music video with lyrics, while the question itself plays only the music.
 - **Reveal answer (clip)** plays the reveal clip **on the TV, with picture and sound**, e.g. the music video once the
   song has been named. To keep the reveal on the laptop as well, untick **Play it on the TV** in the editor
   (`"revealOnTv": false`).

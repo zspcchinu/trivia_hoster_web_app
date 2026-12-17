@@ -208,6 +208,13 @@
                 clip starts, and nothing may be put over its player. Use a file from the media folder when the title would give
                 the answer away. YouTube needs internet during the game.</div>
             </div>
+            <div id="preview-pick" class="preview-pick" hidden>
+              <span class="muted small">Player shows:</span>
+              <div class="source-pick">
+                <button type="button" class="type-btn pv-btn" data-pv="question" id="pv-main">Question audio</button>
+                <button type="button" class="type-btn pv-btn" data-pv="reveal">Reveal video</button>
+              </div>
+            </div>
             <div id="video-box" class="video-box">
               <video id="video" preload="auto" controls playsinline></video>
               <div id="ed-yt" class="ed-yt" hidden></div>
@@ -235,6 +242,19 @@
                 <div class="clip-title">Reveal clip <em id="reveal-hint">plays on "Play full clip" after the answer</em>
                   <label class="check"><input type="checkbox" id="whole-video"> <span id="whole-label">Whole video</span></label>
                   <label class="check" id="reveal-tv-wrap" hidden><input type="checkbox" id="f-reveal-tv"> Play it on the TV, with picture</label></div>
+                <div class="reveal-src">
+                  <span class="small"><b>Reveal video</b> <em class="muted">e.g. the song with lyrics</em></span>
+                  <div class="source-pick" role="radiogroup" aria-label="What the reveal clip plays">
+                    <button type="button" class="type-btn rsrc-btn" data-rsrc="same" id="rsrc-same">Same as above</button>
+                    <button type="button" class="type-btn rsrc-btn" data-rsrc="youtube">▶ YouTube</button>
+                    <button type="button" class="type-btn rsrc-btn" data-rsrc="file">📁 File</button>
+                  </div>
+                  <input id="f-reveal-yt" type="text" placeholder="YouTube link or id of the reveal video" hidden>
+                  <span id="reveal-file-wrap" class="inline" hidden>
+                    <input id="f-reveal-file" type="text" placeholder="round2/song-lyrics.mp4">
+                    <button id="pick-reveal-file" class="btn btn-small" type="button">Choose…</button>
+                  </span>
+                </div>
                 <div class="clip-row">
                   <label class="field"><span>Start</span><input type="text" class="clip-start" placeholder="0"></label>
                   <button class="btn btn-small set-time" type="button" data-which="start">Set start here</button>

@@ -14,6 +14,7 @@
     clues: ['clues'], pointsPerClue: ['clues'],
     videoFile: ['video'], audioFile: ['audio'], youtube: ['video', 'audio'],
     questionClip: ['video', 'audio'], revealClip: ['video', 'audio'], revealOnTv: ['audio'],
+    revealYoutube: ['video', 'audio'], revealVideoFile: ['video', 'audio'],
   };
   var LAST_SET_KEY = 'trivia.editor.set';
   var LAST_FOLDER_KEY = 'trivia.editor.folder';
@@ -438,6 +439,7 @@
   function select(i) {
     if (i === sel) return;
     sel = i;
+    previewReveal = false;
     tryReveals = [];
     renderList();
     renderForm();
@@ -1051,9 +1053,96 @@
     }
   }
 
+  // ------------------------------------------ separate reveal video (optional)
+
+  var previewReveal = false; // the player shows the reveal video instead of the question's clip
+
+  function revealKind(x) {
+    if (x.revealYoutube !== undefined) return 'youtube';
+    if (x.revealVideoFile !== undefined) return 'file';
+    return 'same';
+  }
+
+  /** Player key of the reveal video, or null when it has none (yet). */
+  function revealKey(x) {
+    var k = revealKind(x);
+    if (k === 'youtube') { var id = youtubeId(x.revealYoutube); return id ? 'youtube:' + id : null; }
+    if (k === 'file') return x.revealVideoFile ? 'file:' + x.revealVideoFile : null;
+    return null;
+  }
+
+  function renderRevealSource(x) {
+    var k = revealKind(x);
+    document.querySelectorAll('.rsrc-btn').forEach(function (b) { b.classList.toggle('on', b.dataset.rsrc === k); });
+    $('f-reveal-yt').hidden = k !== 'youtube';
+    $('reveal-file-wrap').hidden = k !== 'file';
+    if (document.activeElement !== $('f-reveal-yt')) $('f-reveal-yt').value = x.revealYoutube ? String(x.revealYoutube) : '';
+    if (document.activeElement !== $('f-reveal-file')) $('f-reveal-file').value = x.revealVideoFile ? String(x.revealVideoFile) : '';
+    if (k === 'same') previewReveal = false;
+    $('preview-pick').hidden = k === 'same';
+    $('pv-main').textContent = x.type === 'audio' ? 'Question audio' : 'Question video';
+    document.querySelectorAll('.pv-btn').forEach(function (b) { b.classList.toggle('on', (b.dataset.pv === 'reveal') === previewReveal); });
+  }
+
+  document.querySelectorAll('.rsrc-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var x = q();
+      if (!x || readOnly() || revealKind(x) === b.dataset.rsrc) return;
+      var k = b.dataset.rsrc;
+      if (k !== 'youtube') delete x.revealYoutube;
+      if (k !== 'file') delete x.revealVideoFile;
+      if (k === 'youtube') x.revealYoutube = '';
+      if (k === 'file') x.revealVideoFile = '';
+      previewReveal = k !== 'same';
+      markDirty();
+      renderVideo(x);
+      renderWarnings();
+      if (k === 'youtube') $('f-reveal-yt').focus();
+      if (k === 'file') $('f-reveal-file').focus();
+    });
+  });
+  // Keep the (maybe empty) value: it still says which kind of reveal video this is.
+  $('f-reveal-yt').addEventListener('input', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    x.revealYoutube = $('f-reveal-yt').value.trim();
+    previewReveal = true;
+    markDirty();
+    renderVideo(x);
+  });
+  $('f-reveal-file').addEventListener('input', function () {
+    var x = q();
+    if (!x || readOnly()) return;
+    x.revealVideoFile = $('f-reveal-file').value.trim().replace(/\\/g, '/');
+    previewReveal = true;
+    markDirty();
+    renderVideo(x);
+  });
+  $('pick-reveal-file').addEventListener('click', function () { if (q()) openMedia('video', 'revealVideoFile'); });
+  document.querySelectorAll('.pv-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var x = q();
+      if (!x) return;
+      previewReveal = b.dataset.pv === 'reveal';
+      renderVideo(x);
+    });
+  });
+
+  /** Before using the player for a clip: show the right video. False if it had to switch. */
+  function previewFor(name) {
+    var x = q();
+    var want = name === 'revealClip' && revealKind(x) !== 'same';
+    if (want === previewReveal) return true;
+    previewReveal = want;
+    renderVideo(x);
+    return false;
+  }
+
   function loadClipSource(x) {
     var key = null;
-    if (sourceKind(x) === 'youtube') {
+    if (previewReveal && revealKind(x) !== 'same') {
+      key = revealKey(x);
+    } else if (sourceKind(x) === 'youtube') {
       var id = youtubeId(x.youtube);
       if (id) key = 'youtube:' + id;
     } else if (x[fileField(x)]) {
@@ -1095,6 +1184,7 @@
       ? (x.revealOnTv !== false ? 'plays on the TV, with picture, after the answer' : 'plays on the laptop after the answer')
       : 'plays on "Play full clip" after the answer';
 
+    renderRevealSource(x);
     loadClipSource(x);
     $('video-box').hidden = !epKey;
     videoEl.hidden = !(ep && ep.kind === 'file');
@@ -1178,6 +1268,10 @@
     });
     el.querySelectorAll('.set-time').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (!previewFor(name)) {
+          toast('The player now shows the ' + (previewReveal ? 'reveal video' : 'question clip') + ': find the moment, then click again.');
+          return;
+        }
         if (!ep) return;
         var t = round2(ep.time());
         setClipValue(name, b.dataset.which, t);
@@ -1188,7 +1282,9 @@
     });
     el.querySelector('.play-clip').addEventListener('click', function () {
       var x = q();
-      if (!x || !ep) return;
+      if (!x) return;
+      previewFor(name);
+      if (!ep) return;
       var p = ep;
       p.ready().then(function () {
         var range = Clip.rangeFor({ questionClip: parsedClip(x.questionClip), revealClip: parsedClip(x.revealClip) },
@@ -1381,6 +1477,15 @@
       return;
     }
     setField(media.field, path);
+    if (media.field === 'revealVideoFile') {
+      x.revealVideoFile = path;
+      delete x.revealYoutube;
+      previewReveal = true;
+      markDirty();
+      renderVideo(x);
+      renderWarnings();
+      return;
+    }
     var clipFile = media.field === 'videoFile' || media.field === 'audioFile';
     var input = clipFile ? $('f-video') : $('f-image');
     input.value = path;

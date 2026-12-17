@@ -165,3 +165,31 @@ test('/control can send playback reports for audio questions', async (t) => {
   const st = await got;
   assert.strictEqual(st.playback.time, 1.5);
 });
+
+test('a separate reveal video (YouTube or file) is used for the reveal only', () => {
+  const fx = makeFixture();
+  const base = { id: 'r', type: 'audio', prompt: 'p', answer: 'a', youtube: ID, questionClip: { start: 1, end: 5 } };
+  const yt = normalizeQuestion({ ...base, revealYoutube: 'https://youtu.be/abcdefghijk' }, 0, fx.mediaDir);
+  assert.deepStrictEqual(yt.reveal, { kind: 'youtube', id: 'abcdefghijk' });
+  assert.deepStrictEqual(Clip.sourceOf(yt, 'question'), { kind: 'youtube', id: ID });
+  assert.deepStrictEqual(Clip.sourceOf(yt, 'full'), { kind: 'youtube', id: 'abcdefghijk' });
+
+  const file = normalizeQuestion({ ...base, revealVideoFile: 'clips\\clip.mp4' }, 0, fx.mediaDir);
+  assert.strictEqual(file.reveal.kind, 'file');
+  assert.strictEqual(file.reveal.file, 'clips/clip.mp4');
+  assert.deepStrictEqual(Clip.sourceOf(file, 'full'), { kind: 'file', url: '/media/clips/clip.mp4' });
+
+  // Broken reveal videos warn and fall back to the question's own clip.
+  const missing = normalizeQuestion({ ...base, revealVideoFile: 'clips/nope.mp4' }, 0, fx.mediaDir);
+  assert.strictEqual(missing.reveal, null);
+  assert.ok(missing.warnings.some((w) => w.includes('Reveal video not found')));
+  assert.deepStrictEqual(Clip.sourceOf(missing, 'full'), { kind: 'youtube', id: ID });
+  const badLink = normalizeQuestion({ ...base, revealYoutube: 'not a link' }, 0, fx.mediaDir);
+  assert.strictEqual(badLink.reveal, null);
+  assert.ok(badLink.warnings.some((w) => w.startsWith('revealYoutube')));
+  const both = normalizeQuestion({ ...base, revealYoutube: 'abcdefghijk', revealVideoFile: 'clips/clip.mp4' }, 0, fx.mediaDir);
+  assert.strictEqual(both.reveal.kind, 'youtube');
+  assert.ok(both.warnings.some((w) => w.includes('Both')));
+  // Empty values mean "no reveal video".
+  assert.strictEqual(normalizeQuestion({ ...base, revealYoutube: '', revealVideoFile: '' }, 0, fx.mediaDir).reveal, null);
+});

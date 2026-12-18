@@ -223,7 +223,8 @@ For safety it doesn't open from other devices; start the server with `TRIVIA_EDI
 - **Questions:** the list is grouped by type. Add one of each type at the bottom left (it goes after the open question, or at the end of its group); reorder inside a group with ↑ ↓ or by dragging; duplicate or delete.
   The ID is filled in from the prompt until you change it.
 - **Pictures and videos:** **Choose or upload…** opens the media browser. Drag files onto it (or pick them) to copy
-  them into the media folder, into the folder you type.
+  them into the media folder, into the folder you type. For picture questions (image, grid reveal, picture clues)
+  you're asked for a name for each picture first; the extension stays, and Cancel skips that file.
 - **Picture clues:** **Rename…** next to a picture renames the file in the media folder (same folder, same
   extension) and updates every question in the open set that uses it; press **Save** to keep that. If another set
   also uses the file, you're asked first, because that set would then show the picture as missing.

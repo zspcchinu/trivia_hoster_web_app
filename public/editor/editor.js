@@ -1545,7 +1545,7 @@
     var input = prompt('New name for "' + file + '" (the ' + (ext || 'file') + ' extension stays):', base);
     if (input === null) return;
     input = input.trim();
-    if (ext && input.toLowerCase().slice(-ext.length) === ext.toLowerCase()) input = input.slice(0, -ext.length);
+    input = withoutExt(input, ext);
     if (!input || input === base) return;
     var name = input + ext;
     var body = { from: file, name: name, set: cur && cur.name };
@@ -1736,11 +1736,19 @@
     try { localStorage.setItem(LAST_FOLDER_KEY, folder); } catch (e) { /* ignore */ }
     var wanted = files.filter(function (f) { return kindOf(f.name); });
     if (wanted.length < files.length) toast('Skipped files that are not pictures or videos', true);
+    // Pictures: name each one before it is copied (the extension stays).
+    var jobs = [];
+    for (var k = 0; k < wanted.length; k++) {
+      var file = wanted[k];
+      var name = media.kind === 'image' && kindOf(file.name) === 'image'
+        ? askUploadName(file.name, k + 1, wanted.length) : file.name;
+      if (name) jobs.push({ file: file, name: name });
+    }
     var uploaded = [];
     var chain = Promise.resolve();
-    wanted.forEach(function (file, i) {
+    jobs.forEach(function (job, i) {
       chain = chain.then(function () {
-        return sendFile(file, folder, false, i + 1, wanted.length).then(function (res) { if (res) uploaded.push(res); });
+        return sendFile(job.file, job.name, folder, false, i + 1, jobs.length).then(function (res) { if (res) uploaded.push(res); });
       });
     });
     chain.then(function () {
@@ -1756,10 +1764,41 @@
     });
   }
 
-  function sendFile(file, folder, overwrite, n, total) {
+  /** A typed name without the file's own extension or any other media extension ("ra.jpg" → "ra"):
+   * the file keeps its real extension. */
+  function withoutExt(input, ext) {
+    if (ext && input.toLowerCase().slice(-ext.length) === ext.toLowerCase()) return input.slice(0, -ext.length).trim();
+    var dot = input.lastIndexOf('.');
+    return dot > 0 && kindOf(input) ? input.slice(0, dot).trim() : input;
+  }
+
+  /** Asks for the name of a picture about to be uploaded. Null: skip this file. */
+  function askUploadName(original, n, total) {
+    var dot = original.lastIndexOf('.');
+    var ext = dot > 0 ? original.slice(dot) : '';
+    var base = dot > 0 ? original.slice(0, dot) : original;
+    var msg = 'Name for the picture "' + original + '"' + (total > 1 ? ' (' + n + ' of ' + total + ')' : '') +
+      '.\nThe ' + ext + ' extension stays. Cancel skips this file.';
+    for (;;) {
+      var input = prompt(msg, base);
+      if (input === null) return null;
+      input = input.trim();
+      input = withoutExt(input, ext);
+      var name = input + ext;
+      var err = !input ? 'Enter a name' :
+        /[<>:"/\\|?*\u0000-\u001f]/.test(input) ? 'These characters are not allowed: < > : " / \\ | ? *' :
+        /^\.|[. ]$/.test(input) ? 'The name must not start with a dot or end with a dot or space' :
+        name.length > 120 ? 'The name is too long (max 120 characters)' : null;
+      if (!err) return name;
+      alert(err);
+      base = input;
+    }
+  }
+
+  function sendFile(file, name, folder, overwrite, n, total) {
     return new Promise(function (resolve) {
       var xhr = new XMLHttpRequest();
-      var url = '/api/editor/media?name=' + encodeURIComponent(file.name) +
+      var url = '/api/editor/media?name=' + encodeURIComponent(name) +
         (folder ? '&folder=' + encodeURIComponent(folder) : '') + (overwrite ? '&overwrite=1' : '');
       xhr.open('POST', url);
       xhr.setRequestHeader('X-Trivia-Editor', '1');
@@ -1772,7 +1811,7 @@
         if (!e.lengthComputable) return;
         var pct = Math.round((e.loaded / e.total) * 100);
         bar.style.width = (pct * 0.6) + '%';
-        label.textContent = 'Uploading ' + file.name + (total > 1 ? ' (' + n + ' of ' + total + ')' : '') + ': ' + pct + '%';
+        label.textContent = 'Uploading ' + name + (total > 1 ? ' (' + n + ' of ' + total + ')' : '') + ': ' + pct + '%';
       };
       xhr.onload = function () {
         var data = null;
@@ -1781,11 +1820,11 @@
         if (xhr.status === 409 && data && data.existing) {
           if (confirm('"' + data.existing + '" is already in the media folder.\n\nOK: replace it with the new file.\nCancel: keep and use the existing file.')) {
             var exactName = data.existing.slice(data.existing.lastIndexOf('/') + 1);
-            if (exactName !== file.name) {
+            if (exactName !== name) {
               toast('A file with the same name in different letter case exists; rename your file first.', true);
               return resolve(null);
             }
-            return sendFile(file, folder, true, n, total).then(resolve);
+            return sendFile(file, name, folder, true, n, total).then(resolve);
           }
           return resolve({ path: data.existing, kind: kindOf(data.existing) });
         }

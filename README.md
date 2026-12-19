@@ -181,6 +181,10 @@ before the game. Pairings are remembered by this browser. If a controller was un
 2. The first team to buzz wins. The TV shows the team's name in its colour with a sound, a playing video pauses,
    and the winning controller rumbles where supported. `/control` lists everyone who buzzed, in order, with the
    time gap behind the winner.
+   The **answer timer** starts at that first buzz: the TV and `/control` count down the seconds the team has
+   to answer (5 by default; change **Answer time** under the buzzer buttons, 0 turns it off). When it runs out,
+   the TV shows **TIME'S UP** with a sound; you still judge with Correct or Wrong. After a wrong answer, the next
+   team's first buzz starts a fresh timer.
 3. Press **Correct** (`C`) to add the question's `points` (5 if the question has none) to that team, or
    **Wrong** (`X`) to take off the question's `penalty` (0 if none), lock that team out and reopen the buzzers
    for everyone else. The **Points** and **Points lost** boxes under the buttons start at those values; change

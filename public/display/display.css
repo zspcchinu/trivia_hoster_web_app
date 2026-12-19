@@ -270,6 +270,15 @@ body.tv-clip[data-stage="full"]:not(.revealed) .answer { height: 0; border: 0; }
   max-width: 100%; overflow-wrap: anywhere;
 }
 .buzz-sub { font-size: 2vmin; font-weight: 700; opacity: 0.92; text-transform: uppercase; letter-spacing: 0.12em; }
+/* Answer timer: seconds left for the team that buzzed, and a bar that runs down. */
+.buzz-timer { display: flex; flex-direction: column; align-items: flex-end; gap: 0.6vh; width: 100%; min-width: 16vmin; margin-top: 0.4vh; }
+.buzz-timer[hidden] { display: none; }
+.bt-num { font-size: 6vmin; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.bt-bar { display: block; width: 100%; height: 0.9vmin; border-radius: 0.5vmin; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+.bt-bar i { display: block; height: 100%; width: 100%; background: #fff; transform-origin: left; }
+.buzz-banner.timeup .bt-num { font-size: 4.2vmin; letter-spacing: 0.04em; }
+.buzz-banner.timeup { animation: timeup 0.6s ease-in-out 3; outline: 0.5vmin solid #fff; }
+@keyframes timeup { 50% { filter: brightness(1.35); } }
 .buzz-banner.correct { background: #1f7a45 !important; }
 .buzz-banner.wrong { background: #8a2323 !important; }
 .buzz-open {

@@ -185,3 +185,55 @@ test('judging with points typed on /control, and the question penalty for wrong 
   s = run(s, { type: 'buzz', teamId: b }, { type: 'judge', result: 'correct', points: Infinity });
   assert.strictEqual(scoreOf(s, b), 4.5);
 });
+
+test('the answer timer starts at the first buzz (default 5 s) and stops when judged', () => {
+  let s = run(withTeams('Red', 'Blue'), { type: 'select', id: 't' }, { type: 'stage', stage: 'question' });
+  assert.strictEqual(s.settings.answerSeconds, 5);
+  assert.strictEqual(s.buzzer.timer, null);
+  s = run(s, { type: 'buzz', teamId: 'team1', at: 1, now: 1000 });
+  assert.deepStrictEqual(s.buzzer.timer, { seconds: 5, startedAt: 1000 });
+  s = run(s, { type: 'buzz', teamId: 'team2', at: 2, now: 1500 });
+  assert.deepStrictEqual(s.buzzer.timer, { seconds: 5, startedAt: 1000 }, 'later buzzes do not restart it');
+  // Wrong: the next team's first buzz gets a fresh timer.
+  s = run(s, { type: 'judge', result: 'wrong' });
+  assert.strictEqual(s.buzzer.timer, null);
+  s = run(s, { type: 'buzz', teamId: 'team2', at: 3, now: 9000 });
+  assert.deepStrictEqual(s.buzzer.timer, { seconds: 5, startedAt: 9000 });
+  assert.strictEqual(run(s, { type: 'judge', result: 'correct' }).buzzer.timer, null);
+  assert.strictEqual(run(s, { type: 'buzzerReset' }).buzzer.timer, null);
+  assert.strictEqual(run(s, { type: 'removeTeam', id: 'team2' }).buzzer.timer, null);
+});
+
+test('the answer time can be changed or switched off', () => {
+  let s = withTeams('Red');
+  s = run(s, { type: 'setAnswerSeconds', seconds: 10 });
+  assert.strictEqual(s.settings.answerSeconds, 10);
+  for (const bad of [-1, 'x', null, NaN]) assert.strictEqual(run(s, { type: 'setAnswerSeconds', seconds: bad }), s, String(bad));
+  assert.strictEqual(run(s, { type: 'setAnswerSeconds', seconds: 9999 }).settings.answerSeconds, 600);
+  s = run(s, { type: 'setAnswerSeconds', seconds: 0 }, { type: 'select', id: 't' }, { type: 'stage', stage: 'question' },
+    { type: 'buzz', teamId: 'team1', at: 1, now: 5 });
+  assert.strictEqual(s.buzzer.winner, 'team1');
+  assert.strictEqual(s.buzzer.timer, null, '0 = no timer');
+});
+
+test('the answer timer and its setting survive a restart', () => {
+  let s = run(withTeams('Red'), { type: 'setAnswerSeconds', seconds: 8 }, { type: 'select', id: 't' },
+    { type: 'stage', stage: 'question' }, { type: 'buzz', teamId: 'team1', at: 1, now: 42 });
+  const back = sanitizeState(JSON.parse(JSON.stringify(s)), questions);
+  assert.strictEqual(back.settings.answerSeconds, 8);
+  assert.deepStrictEqual(back.buzzer.timer, { seconds: 8, startedAt: 42 });
+  assert.strictEqual(sanitizeState({}, questions).settings.answerSeconds, 5);
+  assert.strictEqual(sanitizeState({ buzzer: { timer: { seconds: 5, startedAt: 1 } } }, questions).buzzer.timer, null, 'no winner, no timer');
+});
+
+test('answer timer countdown maths', () => {
+  const AnswerTimer = require('../public/shared/answer-timer.js');
+  const t = { seconds: 5, startedAt: 1000 };
+  assert.strictEqual(AnswerTimer.remainingAt(t, 1000), 5000);
+  assert.strictEqual(AnswerTimer.label(AnswerTimer.remainingAt(t, 1001)), '5');
+  assert.strictEqual(AnswerTimer.label(AnswerTimer.remainingAt(t, 5000)), '1');
+  assert.strictEqual(AnswerTimer.label(AnswerTimer.remainingAt(t, 7000)), '0');
+  assert.strictEqual(AnswerTimer.fraction(t, 2500), 0.5);
+  assert.strictEqual(AnswerTimer.fraction(t, -10), 0);
+  assert.strictEqual(AnswerTimer.remainingAt(null, 0), null);
+});

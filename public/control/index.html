@@ -69,7 +69,10 @@
 
       <section id="buzzer-card" class="card">
         <h3>Buzzers</h3>
-        <div id="buzz-status" class="buzz-status">Closed</div>
+        <div class="buzz-status-row">
+          <div id="buzz-status" class="buzz-status">Closed</div>
+          <div id="answer-timer" class="answer-timer" hidden title="Time the team has to answer"><span class="at-num"></span><span class="at-bar"><i></i></span></div>
+        </div>
         <ol id="buzz-order" class="buzz-order"></ol>
         <div id="buzz-hint" class="muted small buzz-hint" hidden>Each team's first press in a round is listed, however late. Repeat presses are ignored.</div>
         <div class="buzz-buttons">
@@ -88,7 +91,12 @@
           </div>
           <button id="buzz-reset" class="btn" type="button" title="Clear the winner and lockouts for this question">Reset round</button>
         </div>
-        <label class="check"><input type="checkbox" id="auto-open"> Open buzzers automatically when a question is shown</label>
+        <div class="buzz-settings">
+          <label class="check"><input type="checkbox" id="auto-open"> Open buzzers automatically when a question is shown</label>
+          <label class="check answer-time" title="Starts when the first team buzzes. 0 turns the timer off. Changes apply from the next buzz.">
+            Answer time <input id="answer-seconds" type="number" min="0" max="600" step="1" inputmode="numeric"> seconds after the first buzz
+          </label>
+        </div>
       </section>
 
       <section id="image-card" class="card" hidden>
@@ -277,6 +285,7 @@
   <script src="/shared/highlight.js"></script>
   <script src="/shared/grid.js"></script>
   <script src="/shared/clues.js"></script>
+  <script src="/shared/answer-timer.js"></script>
   <script src="/shared/groups.js"></script>
   <script src="/shared/clip.js"></script>
   <script src="/shared/players.js"></script>

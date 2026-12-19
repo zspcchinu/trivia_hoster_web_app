@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
-const { defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams } = require('./teams');
+const { defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams, DEFAULT_ANSWER_SECONDS } = require('./teams');
 const Grid = require('../public/shared/grid.js');
 const Clues = require('../public/shared/clues.js');
 const Clip = require('../public/shared/clip.js');
@@ -46,7 +46,7 @@ function defaultState() {
     teams: [],
     teamSeq: 0,
     buzzer: defaultBuzzer(),
-    settings: { autoOpenBuzzers: true },
+    settings: { autoOpenBuzzers: true, answerSeconds: DEFAULT_ANSWER_SECONDS },
   };
 }
 
@@ -479,7 +479,8 @@ class StateStore extends EventEmitter {
   }
 
   dispatch(cmd) {
-    return this._set(applyCommand(this.state, cmd, this.questions));
+    // The server's clock, not the sender's: the answer timer starts at the first buzz.
+    return this._set(applyCommand(this.state, { ...cmd, now: Date.now() }, this.questions));
   }
 
   reportPlayback(report, from) {

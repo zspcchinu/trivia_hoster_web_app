@@ -16,6 +16,9 @@
 const ROLES = new Set(['display', 'control']);
 const DISPLAY_ROOM = 'displays';
 
+/** A state snapshot with the server's clock, so pages can count down the answer timer. */
+const withClock = (s) => ({ ...s, serverNow: Date.now() });
+
 function attachSockets(io, { state, questions, log = console, switchSet = null }) {
   const displayCount = () => {
     const room = io.of('/').adapter.rooms.get(DISPLAY_ROOM);
@@ -32,7 +35,7 @@ function attachSockets(io, { state, questions, log = console, switchSet = null }
     }
 
     socket.emit('questions', questions.toJSON());
-    socket.emit('state', state.get());
+    socket.emit('state', withClock(state.get()));
 
     socket.on('cmd', (cmd, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
@@ -65,7 +68,7 @@ function attachSockets(io, { state, questions, log = console, switchSet = null }
     });
   });
 
-  state.on('change', (s) => io.emit('state', s));
+  state.on('change', (s) => io.emit('state', withClock(s)));
   questions.on('change', () => {
     io.emit('questions', questions.toJSON());
     state.revalidate();

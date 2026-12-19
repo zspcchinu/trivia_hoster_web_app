@@ -289,6 +289,37 @@
       banner.classList.remove('on');
     }
     $('buzz-open').hidden = !(b.open && !winner && stage !== 'standby');
+    renderTimer(winner ? b.timer : null);
+  }
+
+  // Answer timer in the buzz card. Ticks locally between state updates.
+  var timerTick = null;
+  var timerSeenRunning = null; // startedAt of the timer we watched run (time-up sound only then)
+  var timerDone = null;        // startedAt of the timer whose time-up was handled
+  var timerBox = $('buzz-timer');
+  function renderTimer(t) {
+    if (!t) {
+      timerBox.hidden = true;
+      banner.classList.remove('timeup');
+      clearInterval(timerTick); timerTick = null;
+      return;
+    }
+    var ms = AnswerTimer.remaining(t);
+    var up = ms <= 0;
+    timerBox.hidden = false;
+    timerBox.querySelector('.bt-num').textContent = up ? "TIME'S UP" : AnswerTimer.label(ms);
+    timerBox.querySelector('.bt-bar i').style.transform = 'scaleX(' + AnswerTimer.fraction(t, ms) + ')';
+    banner.classList.toggle('timeup', up);
+    if (!up) {
+      timerSeenRunning = t.startedAt;
+      if (!timerTick) timerTick = setInterval(function () { renderTimer(state && state.buzzer && state.buzzer.winner ? state.buzzer.timer : null); }, 100);
+    } else {
+      clearInterval(timerTick); timerTick = null;
+      if (timerDone !== t.startedAt) {
+        timerDone = t.startedAt;
+        if (timerSeenRunning === t.startedAt) tone('timeup');
+      }
+    }
   }
 
   /** Short synthesized sounds (no audio files needed). Silent until audio is unlocked. */
@@ -296,13 +327,14 @@
   function tone(kind) {
     if (!audioCtx || audioCtx.state !== 'running') return;
     var notes = kind === 'buzz' ? [[880, 0, 0.12], [1175, 0.1, 0.22]]
+      : kind === 'timeup' ? [[523, 0, 0.16], [392, 0.18, 0.16], [262, 0.36, 0.5]]
       : kind === 'correct' ? [[660, 0, 0.12], [880, 0.12, 0.12], [1320, 0.24, 0.3]]
       : [[220, 0, 0.35]];
     var now = audioCtx.currentTime;
     notes.forEach(function (n) {
       var osc = audioCtx.createOscillator();
       var gain = audioCtx.createGain();
-      osc.type = kind === 'wrong' ? 'sawtooth' : 'square';
+      osc.type = kind === 'wrong' ? 'sawtooth' : kind === 'timeup' ? 'triangle' : 'square';
       osc.frequency.value = n[0];
       gain.gain.setValueAtTime(0.0001, now + n[1]);
       gain.gain.exponentialRampToValueAtTime(0.18, now + n[1] + 0.01);
@@ -411,6 +443,7 @@
     },
     onState: function (s) {
       state = s;
+      AnswerTimer.sync(s);
       render();
     },
     onStatus: function (status) {

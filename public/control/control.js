@@ -30,6 +30,7 @@
     onState: function (s) {
       var setChanged = !state || state.activeSet !== s.activeSet;
       state = s;
+      AnswerTimer.sync(s);
       if (setChanged) { loadTagFilter(); renderList(); }
       render();
       if (setChanged) loadSets();
@@ -446,6 +447,10 @@
     $('buzz-reset').disabled = !canSend || !(b.winner || b.order.length || b.lockedOut.length || b.result);
     $('auto-open').checked = !!state.settings.autoOpenBuzzers;
     $('auto-open').disabled = !canSend;
+    var secs = $('answer-seconds');
+    if (document.activeElement !== secs) secs.value = state.settings.answerSeconds != null ? state.settings.answerSeconds : 5;
+    secs.disabled = !canSend;
+    renderAnswerTimer();
     var pts = judgePoints(q);
     ['correct', 'wrong'].forEach(function (kind) {
       var box = $(kind + '-points');
@@ -1187,6 +1192,35 @@
   onClick('judge-correct', function () { judge('correct'); });
   onClick('judge-wrong', function () { judge('wrong'); });
   onClick('buzz-reset', function () { send({ type: 'buzzerReset' }); });
+  // Answer timer: counts down locally between state updates.
+  var answerTick = null;
+  function renderAnswerTimer() {
+    var b = state && state.buzzer;
+    var t = b && b.winner ? b.timer : null;
+    var box = $('answer-timer');
+    if (!t) { box.hidden = true; clearInterval(answerTick); answerTick = null; return; }
+    var ms = AnswerTimer.remaining(t);
+    var up = ms <= 0;
+    box.hidden = false;
+    box.querySelector('.at-num').textContent = up ? "Time's up" : AnswerTimer.label(ms) + 's';
+    box.querySelector('.at-bar i').style.transform = 'scaleX(' + AnswerTimer.fraction(t, ms) + ')';
+    box.classList.toggle('up', up);
+    box.classList.toggle('low', !up && ms <= 2000);
+    if (!up && !answerTick) answerTick = setInterval(renderAnswerTimer, 100);
+    if (up) { clearInterval(answerTick); answerTick = null; }
+  }
+
+  function sendAnswerSeconds() {
+    var el = $('answer-seconds');
+    var v = el.value.trim() === '' ? NaN : Number(el.value);
+    if (!isFinite(v) || v < 0) { el.value = state.settings.answerSeconds; return; }
+    send({ type: 'setAnswerSeconds', seconds: Math.min(600, Math.round(v)) });
+  }
+  $('answer-seconds').addEventListener('change', sendAnswerSeconds);
+  $('answer-seconds').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { sendAnswerSeconds(); e.target.blur(); }
+  });
+
   $('auto-open').addEventListener('change', function (e) { send({ type: 'setAutoOpenBuzzers', on: e.target.checked }); });
   $('add-team').addEventListener('submit', function (e) {
     e.preventDefault();

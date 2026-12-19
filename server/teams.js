@@ -41,7 +41,17 @@ function defaultBuzzer() {
     lockedOut: [],    // teams that answered wrong on this question
     result: null,     // { teamId, kind: 'correct'|'wrong', points, seq } for the TV to flash
     resultSeq: 0,
+    timer: null,      // { seconds, startedAt (server ms) }: time the first team has to answer
   };
+}
+
+const DEFAULT_ANSWER_SECONDS = 5;
+const MAX_ANSWER_SECONDS = 600;
+/** Answer time in whole seconds (0 = no timer), or null if unusable. */
+function answerSeconds(v) {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return null;
+  return Math.min(MAX_ANSWER_SECONDS, Math.round(n));
 }
 
 function cleanName(name) {
@@ -63,6 +73,7 @@ function pruneBuzzer(buzzer, teamIds) {
   return {
     ...buzzer,
     winner: ok(buzzer.winner) ? buzzer.winner : null,
+    timer: ok(buzzer.winner) ? buzzer.timer || null : null,
     order: buzzer.order.filter((o) => ok(o.teamId)),
     lockedOut: buzzer.lockedOut.filter(ok),
     result: buzzer.result && ok(buzzer.result.teamId) ? buzzer.result : null,
@@ -127,6 +138,11 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
       const on = !!cmd.on;
       return on === state.settings.autoOpenBuzzers ? state : { ...state, settings: { ...state.settings, autoOpenBuzzers: on } };
     }
+    case 'setAnswerSeconds': {
+      const s = answerSeconds(cmd.seconds);
+      if (s === null || s === state.settings.answerSeconds) return state;
+      return { ...state, settings: { ...state.settings, answerSeconds: s } };
+    }
     case 'buzzerOpen':
     case 'buzzerClose':
     case 'buzzerToggle': {
@@ -134,7 +150,7 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
       if (open === b.open) return state;
       if (open && (!q || !state.teams.length)) return state;
       // Re-opening starts a new attempt: clear the previous winner but keep lockouts.
-      return { ...state, buzzer: open ? { ...b, open: true, winner: null, order: [] } : { ...b, open: false } };
+      return { ...state, buzzer: open ? { ...b, open: true, winner: null, order: [], timer: null } : { ...b, open: false } };
     }
     case 'buzzerReset': {
       if (!b.winner && !b.order.length && !b.lockedOut.length && !b.result) return state;
@@ -148,8 +164,11 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
       const at = Number.isFinite(cmd.at) ? cmd.at : null;
       const order = [...b.order, { teamId: t.id, at }];
       if (b.winner) return { ...state, buzzer: { ...b, order } };
-      // First buzz: this team answers. Stop the video so the room can hear them.
-      return pauseVideo({ ...state, buzzer: { ...b, order, winner: t.id, result: null } });
+      // First buzz: this team answers, and their answer time starts. Stop the video so the
+      // room can hear them.
+      const secs = state.settings.answerSeconds;
+      const timer = secs > 0 ? { seconds: secs, startedAt: Number.isFinite(cmd.now) ? cmd.now : Date.now() } : null;
+      return pauseVideo({ ...state, buzzer: { ...b, order, winner: t.id, result: null, timer } });
     }
     case 'judge': {
       const winner = findTeam(state, b.winner);
@@ -162,7 +181,7 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
           ...state,
           teams: state.teams.map((x) => (x.id === winner.id ? { ...x, score: round(x.score + points) } : x)),
           // winner is cleared so the same answer can't be scored twice; result says who got it.
-          buzzer: { ...b, open: false, winner: null, result: { teamId: winner.id, kind: 'correct', points, seq: resultSeq }, resultSeq },
+          buzzer: { ...b, open: false, winner: null, timer: null, result: { teamId: winner.id, kind: 'correct', points, seq: resultSeq }, resultSeq },
         };
       }
       // Wrong: take off the penalty (cmd.points: points lost), lock this team out and let
@@ -178,6 +197,7 @@ function applyTeamCommand(state, cmd, q, pauseVideo) {
           ...b,
           open: anyoneLeft,
           winner: null,
+          timer: null,
           order: [],
           lockedOut,
           result: { teamId: winner.id, kind: 'wrong', points: penalty ? -penalty : 0, seq: resultSeq },
@@ -222,11 +242,15 @@ function sanitizeTeams(raw) {
     lockedOut: Array.isArray(rb.lockedOut) ? rb.lockedOut.filter((x) => typeof x === 'string') : [],
     result: null, // don't replay an old correct/wrong flash after a restart
     resultSeq: Number.isInteger(rb.resultSeq) && rb.resultSeq >= 0 ? rb.resultSeq : 0,
+    timer: rb.timer && Number.isFinite(rb.timer.startedAt) && answerSeconds(rb.timer.seconds) > 0
+      ? { seconds: answerSeconds(rb.timer.seconds), startedAt: rb.timer.startedAt } : null,
   }, ids);
+  if (!buzzer.winner) buzzer.timer = null;
   const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
-  const settings = { autoOpenBuzzers: rs.autoOpenBuzzers !== false };
+  const secs = answerSeconds(rs.answerSeconds);
+  const settings = { autoOpenBuzzers: rs.autoOpenBuzzers !== false, answerSeconds: secs === null ? DEFAULT_ANSWER_SECONDS : secs };
   return { teams, teamSeq, buzzer, settings };
 }
 
 module.exports = {
-  questionPoints, questionPenalty, TEAM_COLORS, MAX_TEAMS, defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams };
+  questionPoints, questionPenalty, DEFAULT_ANSWER_SECONDS, answerSeconds, TEAM_COLORS, MAX_TEAMS, defaultBuzzer, applyTeamCommand, startRound, closeRound, sanitizeTeams };

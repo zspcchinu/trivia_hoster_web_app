@@ -296,19 +296,21 @@
   var timerTick = null;
   var timerSeenRunning = null; // startedAt of the timer we watched run (time-up sound only then)
   var timerDone = null;        // startedAt of the timer whose time-up was handled
-  var timerBox = $('buzz-timer');
+  var timerNum = $('bt-num');
+  var timerBar = $('bt-bar');
   function renderTimer(t) {
     if (!t) {
-      timerBox.hidden = true;
+      timerNum.hidden = timerBar.hidden = true;
       banner.classList.remove('timeup');
       clearInterval(timerTick); timerTick = null;
       return;
     }
     var ms = AnswerTimer.remaining(t);
     var up = ms <= 0;
-    timerBox.hidden = false;
-    timerBox.querySelector('.bt-num').textContent = up ? "TIME'S UP" : AnswerTimer.label(ms);
-    timerBox.querySelector('.bt-bar i').style.transform = 'scaleX(' + AnswerTimer.fraction(t, ms) + ')';
+    timerNum.hidden = timerBar.hidden = false;
+    timerNum.textContent = AnswerTimer.label(ms);
+    timerBar.querySelector('i').style.transform = 'scaleX(' + AnswerTimer.fraction(t, ms) + ')';
+    bannerSub.textContent = up ? "Time's up" : 'buzzed first';
     banner.classList.toggle('timeup', up);
     if (!up) {
       timerSeenRunning = t.startedAt;

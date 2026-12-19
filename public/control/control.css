@@ -459,6 +459,8 @@ kbd {
 }
 
 /* preview buzz banner */
+.pv-buzz .pvb-time:not(:empty) { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.35); font-variant-numeric: tabular-nums; }
+.pv-buzz .pvb-time.up { background: #fff; color: #b42318; }
 .pv-buzz {
   position: absolute;
   top: 6px; right: 6px;

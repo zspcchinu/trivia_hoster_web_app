@@ -1139,7 +1139,10 @@
     var w = team(state.buzzer.winner);
     var res = state.buzzer.result;
     if (!standby && w) {
-      pvb.hidden = false; pvb.style.background = w.color; pvb.textContent = w.name + ' buzzed!';
+      pvb.hidden = false; pvb.style.background = w.color;
+      pvb.innerHTML = '<span class="pvb-name"></span><span class="pvb-time"></span>';
+      pvb.querySelector('.pvb-name').textContent = w.name + ' buzzed!';
+      renderAnswerTimer();
     } else if (!standby && res && res.kind === 'correct' && team(res.teamId)) {
       pvb.hidden = false; pvb.style.background = '#1f7a45'; pvb.textContent = '✔ ' + team(res.teamId).name + ' +' + res.points;
     } else {
@@ -1203,6 +1206,9 @@
     var up = ms <= 0;
     box.hidden = false;
     box.querySelector('.at-num').textContent = up ? "Time's up" : AnswerTimer.label(ms) + 's';
+    // Also next to the team's name in the top right of the TV preview.
+    var pvt = document.querySelector('#pv-buzz .pvb-time');
+    if (pvt) { pvt.textContent = up ? "time's up" : AnswerTimer.label(ms) + 's'; pvt.classList.toggle('up', up); }
     box.querySelector('.at-bar i').style.transform = 'scaleX(' + AnswerTimer.fraction(t, ms) + ')';
     box.classList.toggle('up', up);
     box.classList.toggle('low', !up && ms <= 2000);

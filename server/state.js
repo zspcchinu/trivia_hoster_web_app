@@ -212,7 +212,8 @@ function applyCommand(state, cmd, questions) {
     case 'showImage':
     case 'hideImage':
     case 'toggleImage': {
-      if (!q || q.type !== 'image') return state;
+      // With the grid on, the picture shows through the uncovered tiles instead.
+      if (!q || q.type !== 'image' || state.grid) return state;
       const on = cmd.type === 'showImage' ? true : cmd.type === 'hideImage' ? false : !state.imageShown;
       if (on === state.imageShown) return state;
       const next = { ...state, imageShown: on };
@@ -281,6 +282,19 @@ function applyCommand(state, cmd, questions) {
       if (state.stage === 'full') return { ...state, answerText: on };
       return setStage(state, on ? 'answer' : 'question', q);
     }
+    case 'gridMode': {
+      // Image questions: play the picture as a grid reveal. Only before the picture is on the
+      // TV (switching on), and only while no tile is open (switching off).
+      if (!q || q.type !== 'image' || state.stage === 'answer') return state;
+      const on = typeof cmd.on === 'boolean' ? cmd.on : !state.grid;
+      if (on === !!state.grid) return state;
+      if (on) {
+        if (state.imageShown) return state;
+        const size = Grid.clampSize(cmd.cols, cmd.rows) || Grid.DEFAULT;
+        return { ...state, grid: { cols: size[0], rows: size[1], reveals: [] } };
+      }
+      return state.grid.reveals.length ? state : { ...state, grid: null };
+    }
     case 'gridReveal':
     case 'gridSize':
     case 'gridUndo':
@@ -297,7 +311,7 @@ function applyCommand(state, cmd, questions) {
 }
 
 function applyGridCommand(state, cmd, q) {
-  if (!q || q.type !== 'grid') return state;
+  if (!Grid.on(q, state)) return state;
   const g = state.grid || Grid.initial(q);
   switch (cmd.type) {
     case 'gridReveal': {
@@ -344,7 +358,10 @@ function applyCluesCommand(state, cmd, q) {
 }
 
 function sanitizeGrid(raw, q) {
-  if (!q || q.type !== 'grid') return null;
+  // Grid questions always have a grid; image questions only when the host switched it on.
+  const isImage = !!q && q.type === 'image';
+  if (!q || (q.type !== 'grid' && !isImage)) return null;
+  if (isImage && (!raw || typeof raw !== 'object')) return null;
   const g = Grid.initial(q);
   if (!raw || typeof raw !== 'object') return g;
   const size = Grid.clampSize(raw.cols, raw.rows);
@@ -399,7 +416,7 @@ function sanitizeState(raw, questions) {
   const q = s.questionId ? questions.get(s.questionId) : null;
   if (stagesFor(q).includes(raw.stage)) s.stage = raw.stage;
   s.highlights = raw.highlights === true;
-  s.imageShown = raw.imageShown === true && !!q && q.type === 'image';
+  s.imageShown = raw.imageShown === true && !!q && q.type === 'image' && !(raw.grid && typeof raw.grid === 'object');
   s.answerText = raw.answerText === true && s.stage === 'full';
   if (raw.done && typeof raw.done === 'object' && !Array.isArray(raw.done)) {
     for (const [set, ids] of Object.entries(raw.done)) {
@@ -484,7 +501,7 @@ class StateStore extends EventEmitter {
     const q = s.questionId ? this.questions.get(s.questionId) : null;
     let next = s;
     if (!stagesFor(q).includes(next.stage)) next = { ...next, stage: 'standby' };
-    const wantGrid = !!(q && q.type === 'grid');
+    const wantGrid = !!q && (q.type === 'grid' || (q.type === 'image' && !!next.grid));
     if (wantGrid !== !!next.grid) next = { ...next, grid: sanitizeGrid(next.grid, q) };
     const shown = q && q.type === 'clues' ? Clues.clampShown(q, next.cluesShown) : 0;
     if (shown !== next.cluesShown) next = { ...next, cluesShown: shown };

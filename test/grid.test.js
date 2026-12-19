@@ -8,7 +8,8 @@ const { normalizeQuestion } = require('../server/questions');
 const { makeFixture } = require('./helpers');
 
 const GQ = { id: 'g', type: 'grid', grid: [3, 3], points: 9, minPoints: 1, pointsPerTile: 1, imageFile: 'x.svg' };
-const QS = [{ id: 't', type: 'text', points: 1 }, GQ];
+const IQ = { id: 'i', type: 'image', points: 5, imageFile: 'y.svg' };
+const QS = [{ id: 't', type: 'text', points: 1 }, GQ, IQ];
 const questions = { get: (id) => QS.find((q) => q.id === id) || null, list: () => QS };
 const run = (state, ...cmds) => cmds.reduce((s, c) => applyCommand(s, c, questions), state);
 const withTeam = () => run(defaultState(), { type: 'addTeam', name: 'Red' }, { type: 'select', id: 'g' });
@@ -185,4 +186,51 @@ test('saved grid state is repaired on load', () => {
   assert.deepStrictEqual(s.grid, { cols: 10, rows: 2, reveals: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] });
   assert.deepStrictEqual(sanitizeState({ questionId: 'g' }, questions).grid, { cols: 3, rows: 3, reveals: [] });
   assert.strictEqual(sanitizeState({ questionId: 't', grid: { cols: 3, rows: 3, reveals: [] } }, questions).grid, null);
+});
+
+// ------------------------------------------------------------------ image questions as a grid
+
+test('an image question can be switched to a grid reveal before the picture is on the TV', () => {
+  let s = run(defaultState(), { type: 'select', id: 'i' });
+  assert.strictEqual(s.grid, null);
+  assert.strictEqual(Grid.on(IQ, s), false);
+  s = run(s, { type: 'gridMode', on: true });
+  assert.deepStrictEqual(s.grid, { cols: 3, rows: 3, reveals: [] });
+  assert.ok(Grid.on(IQ, s));
+  assert.strictEqual(run(s, { type: 'toggleImage' }), s, 'no full image while the grid is on');
+  s = run(s, { type: 'gridReveal', index: 4 });
+  assert.strictEqual(s.stage, 'question');
+  assert.strictEqual(run(s, { type: 'gridMode', on: false }), s, 'tiles open: stays on');
+  s = run(s, { type: 'gridCoverAll' }, { type: 'gridMode', on: false });
+  assert.strictEqual(s.grid, null);
+  assert.strictEqual(run(s, { type: 'gridReveal', index: 0 }), s, 'no grid commands with the grid off');
+  // A size can come with the switch; selecting another question turns it off.
+  assert.deepStrictEqual(run(s, { type: 'gridMode', on: true, cols: 4, rows: 2 }).grid, { cols: 4, rows: 2, reveals: [] });
+  assert.strictEqual(run(s, { type: 'gridMode' }, { type: 'select', id: 't' }, { type: 'select', id: 'i' }).grid, null);
+});
+
+test('the grid switch is refused once the picture is showing, and for other types', () => {
+  const shown = run(defaultState(), { type: 'select', id: 'i' }, { type: 'showImage' });
+  assert.strictEqual(run(shown, { type: 'gridMode', on: true }), shown);
+  const answer = run(defaultState(), { type: 'select', id: 'i' }, { type: 'stage', stage: 'answer' });
+  assert.strictEqual(run(answer, { type: 'gridMode', on: true }), answer);
+  for (const id of ['t', 'g']) {
+    const s = run(defaultState(), { type: 'select', id });
+    assert.strictEqual(run(s, { type: 'gridMode', on: true }), s, id);
+  }
+});
+
+test('an image question played as a grid keeps its normal points', () => {
+  let s = run(defaultState(), { type: 'addTeam', name: 'Red' }, { type: 'select', id: 'i' }, { type: 'gridMode', on: true });
+  for (const i of [0, 1, 2, 3]) s = run(s, { type: 'gridReveal', index: i });
+  s = run(s, { type: 'buzz', teamId: s.teams[0].id, at: 1 }, { type: 'judge', result: 'correct' });
+  assert.strictEqual(s.teams[0].score, 5);
+});
+
+test('a saved image grid survives a restart; without one the image is normal', () => {
+  const g = { cols: 4, rows: 4, reveals: [{ x: 0, y: 0, w: 0.25, h: 0.25 }] };
+  const s = sanitizeState({ questionId: 'i', stage: 'question', grid: g, imageShown: true }, questions);
+  assert.deepStrictEqual(s.grid, g);
+  assert.strictEqual(s.imageShown, false);
+  assert.strictEqual(sanitizeState({ questionId: 'i' }, questions).grid, null);
 });

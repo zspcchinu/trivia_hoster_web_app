@@ -531,3 +531,4 @@ kbd {
 .seg-buttons { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
 .seg-btn.on { border-color: var(--live); background: #13261b; }
 .seg-btn.played { opacity: 0.75; }
+.grid-switch.on { border-color: var(--live); background: #13261b; color: var(--live); }

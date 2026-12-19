@@ -95,6 +95,12 @@
     return Math.round(v * 100) / 100;
   }
 
+  /** True when the question is played as a grid reveal right now: grid questions always,
+   * image questions when the host switched the grid on (state.grid is set). */
+  function on(q, state) {
+    return !!q && (q.type === 'grid' || (q.type === 'image' && !!(state && state.grid)));
+  }
+
   /** A new grid state for a question: its starting size, nothing uncovered. */
   function initial(q) {
     var size = (q && q.grid) || DEFAULT;
@@ -201,7 +207,7 @@
   return {
     MIN: MIN, MAX: MAX, DEFAULT: DEFAULT,
     clampSize: clampSize, parseSize: parseSize, cellRect: cellRect, validRect: validRect,
-    covered: covered, openCells: openCells, value: value, initial: initial,
+    covered: covered, openCells: openCells, value: value, initial: initial, on: on,
     draw: draw, hitTest: hitTest,
   };
 });

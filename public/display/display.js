@@ -34,7 +34,8 @@
     var stage = q ? state.stage : 'standby';
 
     el.body.dataset.stage = stage;
-    el.body.dataset.type = q ? q.type : '';
+    // An image question with the grid switched on looks like a grid question.
+    el.body.dataset.type = q ? (Grid.on(q, state) ? 'grid' : q.type) : '';
     el.body.classList.toggle('revealed', stage === 'answer' || (stage === 'full' && !!state.answerText));
     // The TV plays this clip (video questions; audio questions only for an on-TV reveal).
     var tvClip = !!q && Clip.playsOn(q, state.video.mode) === 'display';
@@ -85,8 +86,8 @@
     } else {
       el.image.removeAttribute('src');
     }
-    el.gridWrap.hidden = !(q && q.type === 'grid');
-    if (q && q.type === 'grid' && q.media && q.media.url) {
+    // Image questions load it too: the host may switch the grid on.
+    if (q && (q.type === 'grid' || q.type === 'image') && q.media && q.media.url) {
       if (gridImg.getAttribute('src') !== q.media.url) gridImg.src = q.media.url;
     } else {
       gridImg.removeAttribute('src');
@@ -188,7 +189,8 @@
   function rectKey(r) { return [r.x, r.y, r.w, r.h].map(function (n) { return n.toFixed(5); }).join(','); }
 
   function renderGrid(q, stage) {
-    if (!q || q.type !== 'grid') { grid.q = null; return; }
+    el.gridWrap.hidden = !Grid.on(q, state);
+    if (el.gridWrap.hidden) { grid.q = null; grid.seen = null; grid.cover = null; return; }
     var g = state.grid || Grid.initial(q);
     var now = performance.now();
     var keys = g.reveals.map(rectKey);

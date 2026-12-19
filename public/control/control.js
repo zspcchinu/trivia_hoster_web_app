@@ -707,12 +707,24 @@
       thumb.dataset.src = want;
       if (want) thumb.src = want; else thumb.removeAttribute('src');
     }
-    $('thumb-btn').disabled = !canSend || !ok;
+    var gridOn = !!state.grid;
+    $('thumb-btn').disabled = !canSend || !ok || gridOn;
     $('thumb-btn').classList.toggle('on', state.imageShown);
-    $('show-image').disabled = !canSend || !ok || state.imageShown;
+    $('show-image').disabled = !canSend || !ok || state.imageShown || gridOn;
     $('hide-image').disabled = !canSend || !state.imageShown;
+    // Grid reveal switch: on only before the picture is on the TV, off only while no tile is open.
+    var gb = $('image-grid');
+    gb.classList.toggle('on', gridOn);
+    gb.setAttribute('aria-pressed', String(gridOn));
+    gb.querySelector('b').textContent = gridOn ? 'on' : 'off';
+    var why = !ok ? 'Image file missing' : stage === 'answer' ? 'The answer is showing' :
+      gridOn ? (state.grid.reveals.length ? 'Tiles are open: Cover all first to switch the grid off' : '') :
+      state.imageShown ? 'The picture is already on the TV: hide it first' : '';
+    gb.disabled = !canSend || !!why;
+    gb.title = why || (gridOn ? 'Show the picture normally instead' : 'Cover the picture and uncover it tile by tile (normal points)');
     var st = $('image-status');
     if (!ok) { st.textContent = 'Image file missing: see warnings'; st.className = 'status-line status-error'; }
+    else if (gridOn) { st.textContent = 'Grid reveal on: uncover tiles below'; st.className = 'status-line status-ok'; }
     else if (state.imageShown && stage !== 'standby') { st.textContent = 'Full image is on the TV'; st.className = 'status-line status-ok'; }
     else { st.textContent = 'Not shown on the TV'; st.className = 'status-line muted'; }
   }
@@ -840,12 +852,13 @@
     Array.prototype.forEach.call(box.children, function (el, i) { el.classList.toggle('on', i < shown); });
   }
 
+  onClick('image-grid', function () { send({ type: 'gridMode', on: !state.grid }); });
   onClick('clues-next', function () { send({ type: 'cluesNext' }); });
   onClick('clues-hide', function () { send({ type: 'cluesHide' }); });
   onClick('clues-all', function () { send({ type: 'cluesAll' }); });
 
   function loadGridImage(q) {
-    var want = q && q.type === 'grid' && q.media && q.media.url ? q.media.url : '';
+    var want = q && (q.type === 'grid' || q.type === 'image') && q.media && q.media.url ? q.media.url : '';
     if ((gridImg.getAttribute('src') || '') !== want) {
       if (want) gridImg.src = want; else gridImg.removeAttribute('src');
     }
@@ -853,7 +866,7 @@
 
   function renderGrid(q, stage, canSend) {
     var card = $('grid-card');
-    card.hidden = !(q && q.type === 'grid');
+    card.hidden = !Grid.on(q, state);
     loadGridImage(q);
     if (card.hidden) return;
     var g = gridState(q);
@@ -871,9 +884,14 @@
     else if (answering) { st.textContent = 'Tiles frozen while ' + (team(b.winner) ? team(b.winner).name : 'a team') + ' answers. Judge the buzz first.'; st.className = 'status-line status-warn'; }
     else { st.textContent = open + ' of ' + total + ' tiles open · ' + g.reveals.length + ' uncovered so far'; st.className = 'status-line muted'; }
 
-    var pts = Grid.value(q, g.reveals.length);
-    $('grid-value').textContent = 'Worth ' + pts + (pts === 1 ? ' point' : ' points') + ' now';
-    $('grid-value').title = 'Starts at ' + q.points + ', −' + q.pointsPerTile + ' per tile after the first, minimum ' + q.minPoints;
+    var pts = currentPoints(q);
+    if (q.type === 'grid') {
+      $('grid-value').textContent = 'Worth ' + pts + (pts === 1 ? ' point' : ' points') + ' now';
+      $('grid-value').title = 'Starts at ' + q.points + ', −' + q.pointsPerTile + ' per tile after the first, minimum ' + q.minPoints;
+    } else {
+      $('grid-value').textContent = 'Worth ' + pts + (pts === 1 ? ' point' : ' points');
+      $('grid-value').title = 'Image question: normal points, however many tiles are open';
+    }
 
     document.querySelectorAll('.grid-preset').forEach(function (btn) {
       btn.classList.toggle('on', Number(btn.dataset.cols) === g.cols && Number(btn.dataset.rows) === g.rows);
@@ -890,7 +908,7 @@
 
   function drawBoard() {
     var q = current();
-    if (!q || q.type !== 'grid' || $('grid-card').hidden) return;
+    if (!Grid.on(q, state) || $('grid-card').hidden) return;
     var g = gridState(q);
     var canvas = $('grid-board');
     // Host view: the picture shows through the covers so you can pick a good tile.
@@ -915,7 +933,7 @@
   function drawPreviewGrid() {
     var q = current();
     var c = $('pv-grid');
-    if (!q || q.type !== 'grid' || c.hidden) return;
+    if (!Grid.on(q, state) || c.hidden) return;
     var g = gridState(q);
     Grid.draw(c, {
       image: gridImg.complete && gridImg.naturalWidth ? gridImg : null,
@@ -932,7 +950,7 @@
 
   $('grid-board').addEventListener('mousemove', function (e) {
     var q = current();
-    if (!q || q.type !== 'grid') return;
+    if (!Grid.on(q, state)) return;
     var i = boardPoint(e);
     if (i !== board.hover) { board.hover = i; drawBoard(); }
     $('grid-board').style.cursor = board.enabled && i >= 0 ? 'pointer' : '';
@@ -940,14 +958,14 @@
   $('grid-board').addEventListener('mouseleave', function () { board.hover = -1; drawBoard(); });
   $('grid-board').addEventListener('click', function (e) {
     var q = current();
-    if (!q || q.type !== 'grid' || !board.enabled) return;
+    if (!Grid.on(q, state) || !board.enabled) return;
     var i = boardPoint(e);
     if (i >= 0) send({ type: 'gridReveal', index: i });
   });
 
   function revealRandomTile() {
     var q = current();
-    if (!q || q.type !== 'grid') return;
+    if (!Grid.on(q, state)) return;
     var g = gridState(q);
     var closed = [];
     for (var i = 0; i < g.cols * g.rows; i++) if (!Grid.covered(Grid.cellRect(g.cols, g.rows, i), g.reveals)) closed.push(i);
@@ -1098,7 +1116,7 @@
       $('pv-answer').innerHTML = stage === 'answer' || (stage === 'full' && state.answerText)
         ? Highlight.render(q.answer, q.highlights, state.highlights) : '';
       var pvg = $('pv-grid');
-      pvg.hidden = q.type !== 'grid';
+      pvg.hidden = !Grid.on(q, state);
       drawPreviewGrid();
       renderPreviewClues(q, stage);
       var pvv = $('pv-video');
